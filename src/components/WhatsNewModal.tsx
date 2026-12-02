@@ -4,6 +4,22 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.0': {
+    title: 'Smart cURL Naming & Variable-Mutation BOLA',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Terminal,
+        title: 'Custom Request Name on cURL Import',
+        desc: 'Set a custom request name when importing cURL commands, automatically pre-filled with the HTTP method and endpoint path.'
+      },
+      {
+        icon: Shield,
+        title: 'Reversed BOLA (Environment Variable Mutation)',
+        desc: 'Run N configurable BOLA/IDOR test cases in Security Hub using your existing auth token while mutating one or more environment variables.'
+      }
+    ]
+  },
   '2.0.53': {
     title: 'Runner Analytics, Variable Export & Duplication',
     date: 'October 2026',
@@ -70,7 +86,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.0.53';
+        const fallbackVersion = '2.1.0';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -85,7 +101,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.0.53'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.0'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

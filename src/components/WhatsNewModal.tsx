@@ -4,6 +4,22 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.1': {
+    title: 'BOLA Scenario Tabs, Paste JSON & Env Bulk Edit',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Shield,
+        title: 'Multi-Scenario BOLA Tabs',
+        desc: 'Configure multiple BOLA test scenarios with dedicated tabs, env variable autocomplete, Bulk Edit, and Paste JSON.'
+      },
+      {
+        icon: Zap,
+        title: 'Bulk Edit for Environment Variables',
+        desc: 'Quickly edit or paste environment variables in key: value, KEY=VALUE, or JSON format across both the Environment Editor and Manager.'
+      }
+    ]
+  },
   '2.1.0': {
     title: 'Smart cURL Naming & Variable-Mutation BOLA',
     date: 'December 2026',
@@ -86,7 +102,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.0';
+        const fallbackVersion = '2.1.1';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -101,7 +117,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.0'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.1'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

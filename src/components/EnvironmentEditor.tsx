@@ -1,11 +1,12 @@
 
 import { useStore } from '../store';
 import type { EnvironmentVariable } from '../store';
-import { Trash2, Share, Check, Eye, EyeOff } from 'lucide-react';
+import { Trash2, Share, Check, Eye, EyeOff, Edit3 } from 'lucide-react';
 import { downloadAsFile } from '../utils/file';
 import { getSecret, setSecret, deleteSecret } from '../utils/secrets';
 import { serializePortableEnvironment } from '../utils/collectionFormat';
-import { useState } from 'react';
+import { parseBulkKeyValues } from '../utils/bulkParse';
+import { useState, useEffect } from 'react';
 
 interface EnvironmentEditorProps {
   environmentId: string;
@@ -22,6 +23,13 @@ export function EnvironmentEditor({ environmentId }: EnvironmentEditorProps) {
   const [keyColWidth, setKeyColWidth] = useState(250);
   const [activeTab, setActiveTab] = useState<'variables' | 'secrets'>('variables');
   const [focusedValueId, setFocusedValueId] = useState<string | null>(null);
+  const [isBulk, setIsBulk] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+
+  useEffect(() => {
+    setIsBulk(false);
+    setBulkText('');
+  }, [environmentId]);
 
   const handleResizeStart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -56,6 +64,46 @@ export function EnvironmentEditor({ environmentId }: EnvironmentEditorProps) {
 
   const handleUpdateEnvName = (name: string) => {
     updateEnvironment(environmentId, { name });
+  };
+
+  const handleToggleBulk = () => {
+    if (!isBulk) {
+      const text = selectedEnv.variables
+        .filter(v => !v.secret && v.key.trim() !== '')
+        .map(v => `${v.key}: ${v.value}`)
+        .join('\n');
+      setBulkText(text);
+    }
+    setIsBulk(prev => !prev);
+  };
+
+  const handleBulkVariablesChange = (text: string) => {
+    setBulkText(text);
+    const parsed = parseBulkKeyValues(text);
+    const existingNonSecret = new Map(
+      selectedEnv.variables
+        .filter(v => !v.secret && v.key.trim() !== '')
+        .map(v => [v.key.trim(), v])
+    );
+    const preservedSecrets = selectedEnv.variables.filter(v => v.secret);
+
+    const nextNonSecrets: EnvironmentVariable[] = parsed.map((item, idx) => {
+      const existing = existingNonSecret.get(item.key);
+      if (existing) {
+        return { ...existing, value: item.value };
+      }
+      return {
+        id: `var-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        key: item.key,
+        value: item.value,
+        enabled: true,
+        secret: false,
+      };
+    });
+
+    updateEnvironment(environmentId, {
+      variables: [...nextNonSecrets, ...preservedSecrets],
+    });
   };
 
 
@@ -258,21 +306,54 @@ export function EnvironmentEditor({ environmentId }: EnvironmentEditorProps) {
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="space-y-2">
-          <div className="flex items-center space-x-6 border-b border-border-strong mb-4">
-            <button
-              className={`pb-2 text-sm font-semibold transition-colors ${activeTab === 'variables' ? 'text-accent border-b-2 border-accent' : 'text-text-secondary hover:text-text-primary border-b-2 border-transparent'}`}
-              onClick={() => setActiveTab('variables')}
-            >
-              Variables
-            </button>
-            <button
-              className={`pb-2 text-sm font-semibold transition-colors ${activeTab === 'secrets' ? 'text-accent border-b-2 border-accent' : 'text-text-secondary hover:text-text-primary border-b-2 border-transparent'}`}
-              onClick={() => setActiveTab('secrets')}
-            >
-              Secrets
-            </button>
+          <div className="flex items-center justify-between border-b border-border-strong mb-4">
+            <div className="flex items-center space-x-6">
+              <button
+                className={`pb-2 text-sm font-semibold transition-colors ${activeTab === 'variables' ? 'text-accent border-b-2 border-accent' : 'text-text-secondary hover:text-text-primary border-b-2 border-transparent'}`}
+                onClick={() => setActiveTab('variables')}
+              >
+                Variables
+              </button>
+              <button
+                className={`pb-2 text-sm font-semibold transition-colors ${activeTab === 'secrets' ? 'text-accent border-b-2 border-accent' : 'text-text-secondary hover:text-text-primary border-b-2 border-transparent'}`}
+                onClick={() => {
+                  setActiveTab('secrets');
+                  setIsBulk(false);
+                }}
+              >
+                Secrets
+              </button>
+            </div>
+            {activeTab === 'variables' && (
+              <button
+                type="button"
+                onClick={handleToggleBulk}
+                className={`mb-1.5 flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  isBulk
+                    ? 'bg-accent/15 text-accent'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
+                }`}
+              >
+                <Edit3 size={12} />
+                <span>{isBulk ? 'Key-Value Edit' : 'Bulk Edit'}</span>
+              </button>
+            )}
           </div>
-          
+
+          {isBulk && activeTab === 'variables' ? (
+            <div className="space-y-2">
+              <textarea
+                value={bulkText}
+                onChange={(e) => handleBulkVariablesChange(e.target.value)}
+                placeholder={'BASE_URL: https://api.example.com\nCLIENT_ID: 12345\n\nOr paste JSON: {"BASE_URL": "https://api.example.com"}'}
+                className="w-full h-80 bg-surface-bg border border-border-strong rounded-lg p-3 font-mono text-sm text-text-primary outline-none focus:border-accent resize-y leading-relaxed"
+                spellCheck={false}
+              />
+              <div className="text-xs text-text-muted">
+                Supports <span className="font-mono">key: value</span>, <span className="font-mono">KEY=VALUE</span>, or a JSON object.
+              </div>
+            </div>
+          ) : (
           <div className="border border-border-strong rounded-lg overflow-hidden">
             <div 
               className="grid gap-px bg-border-strong text-[11px] font-semibold text-text-secondary uppercase tracking-wider border-b border-border-strong shrink-0"
@@ -492,6 +573,7 @@ export function EnvironmentEditor({ environmentId }: EnvironmentEditorProps) {
 
             {/* Standalone empty row removed; we use the trailing mapped row instead */}
           </div>
+          )}
         </div>
       </div>
     </div>

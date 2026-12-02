@@ -151,19 +151,20 @@ export async function runSecurityAudit(
         }
       }
 
+      const caseLabel = caseItem.scenarioName || `Case #${caseItem.caseNumber}`;
       const mutatedSummary = Object.entries(caseItem.mutatedVariables)
         .map(([k, v]) => `${k}=${v}`)
         .join(', ');
 
-      onProgress(`    [*] Case #${caseItem.caseNumber}: ${mutatedSummary}`);
+      onProgress(`    [*] ${caseLabel}: ${mutatedSummary}`);
       const bolaRes = await sendAuditRequest(caseItem.url, resolvedBase.method, caseHeaders, caseItem.body, abortSignal);
 
       if (bolaRes.status >= 200 && bolaRes.status < 300) {
-        onProgress(`    [!] BOLA Case #${caseItem.caseNumber} failed: Endpoint returned [${bolaRes.status}] with same token (${mutatedSummary})`);
+        onProgress(`    [!] BOLA ${caseLabel} failed: Endpoint returned [${bolaRes.status}] with same token (${mutatedSummary})`);
         findings.push({
           id: `bola-mut-${caseItem.caseNumber}`,
           category: 'BOLA',
-          title: `Broken Object Level Authorization (Case #${caseItem.caseNumber})`,
+          title: `Broken Object Level Authorization (${caseLabel})`,
           description: `The server returned ${bolaRes.status} with the same auth token when mutating: ${mutatedSummary}.`,
           risk: 'CRITICAL',
           remediation: 'Ensure the backend verifies that the authenticated user owns or is authorized to access the mutated resource.',
@@ -176,11 +177,11 @@ export async function runSecurityAudit(
           responseTime: bolaRes.duration
         });
       } else {
-        onProgress(`    [✓] BOLA Case #${caseItem.caseNumber} passed: Server rejected [${bolaRes.status}] (${mutatedSummary})`);
+        onProgress(`    [✓] BOLA ${caseLabel} passed: Server rejected [${bolaRes.status}] (${mutatedSummary})`);
         findings.push({
           id: `bola-mut-pass-${caseItem.caseNumber}`,
           category: 'BOLA',
-          title: `BOLA / IDOR Check (Case #${caseItem.caseNumber})`,
+          title: `BOLA / IDOR Check (${caseLabel})`,
           description: `Server rejected mutated request (${mutatedSummary}) with status ${bolaRes.status}.`,
           risk: 'PASS',
           remediation: '',

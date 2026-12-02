@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useStore } from '../store';
 import type { EnvironmentVariable } from '../store';
-import { X, Plus, Trash2, Share, CheckCircle2 } from 'lucide-react';
+import { X, Plus, Trash2, Share, CheckCircle2, Edit3 } from 'lucide-react';
 import { downloadAsFile } from '../utils/file';
+import { parseBulkKeyValues } from '../utils/bulkParse';
 
 interface EnvironmentManagerProps {
   isOpen: boolean;
@@ -18,6 +19,13 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
   const setActiveEnvironment = useStore(state => state.setActiveEnvironment);
   
   const [selectedEnvId, setSelectedEnvId] = useState<string | null>(environments[0]?.id || null);
+  const [isBulk, setIsBulk] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+
+  React.useEffect(() => {
+    setIsBulk(false);
+    setBulkText('');
+  }, [selectedEnvId]);
 
   // If the selected env is deleted, select another one or null
   React.useEffect(() => {
@@ -60,6 +68,54 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
         variables: selectedEnv.variables.filter(v => v.id !== id)
       });
     }
+  };
+
+  const handleToggleBulk = () => {
+    if (!selectedEnv) return;
+    if (!isBulk) {
+      const text = selectedEnv.variables
+        .filter(v => v.key.trim() !== '')
+        .map(v => `${v.key}: ${v.value}`)
+        .join('\n');
+      setBulkText(text);
+    }
+    setIsBulk(prev => !prev);
+  };
+
+  const handleBulkVariablesChange = (text: string) => {
+    setBulkText(text);
+    if (!selectedEnv) return;
+
+    const parsed = parseBulkKeyValues(text);
+    const existingByKey = new Map(
+      selectedEnv.variables
+        .filter(v => v.key.trim() !== '')
+        .map(v => [v.key.trim(), v])
+    );
+
+    const nextVars: EnvironmentVariable[] = parsed.map((item, idx) => {
+      const existing = existingByKey.get(item.key);
+      if (existing) {
+        return { ...existing, value: item.value };
+      }
+      return {
+        id: `var-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        key: item.key,
+        value: item.value,
+        enabled: true,
+        secret: false,
+      };
+    });
+
+    nextVars.push({
+      id: `var-${Date.now()}-empty`,
+      key: '',
+      value: '',
+      enabled: true,
+      secret: false,
+    });
+
+    updateEnvironment(selectedEnv.id, { variables: nextVars });
   };
 
   return (
@@ -159,8 +215,34 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-text-secondary">Variables</h3>
+                  <button
+                    type="button"
+                    onClick={handleToggleBulk}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                      isBulk
+                        ? 'bg-accent/15 text-accent'
+                        : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
+                    }`}
+                  >
+                    <Edit3 size={12} />
+                    <span>{isBulk ? 'Key-Value Edit' : 'Bulk Edit'}</span>
+                  </button>
                 </div>
-                
+
+                {isBulk ? (
+                  <div className="space-y-2">
+                    <textarea
+                      value={bulkText}
+                      onChange={(e) => handleBulkVariablesChange(e.target.value)}
+                      placeholder={'BASE_URL: https://api.example.com\nAPI_KEY: my-secret\n\nOr paste JSON: {"BASE_URL": "https://api.example.com"}'}
+                      className="w-full h-72 bg-surface-bg border border-border-strong rounded-lg p-3 font-mono text-sm text-text-primary outline-none focus:border-accent resize-y leading-relaxed"
+                      spellCheck={false}
+                    />
+                    <div className="text-xs text-text-muted">
+                      Supports <span className="font-mono">key: value</span>, <span className="font-mono">KEY=VALUE</span>, or a JSON object.
+                    </div>
+                  </div>
+                ) : (
                 <div className="border border-border-strong rounded-lg overflow-hidden">
                   <div className="grid grid-cols-[48px_1fr_1fr_48px] gap-px bg-border-strong text-xs font-semibold text-text-secondary">
                     <div className="p-2 bg-surface-bg text-center">Use</div>
@@ -231,6 +313,7 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
 
                   {/* Standalone empty row removed because we append an empty row in variables */}
                 </div>
+                )}
                 
                 <div className="mt-8 flex justify-end">
                   <button 

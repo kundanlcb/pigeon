@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { SecurityOutcomeUI, type RequestFindings } from './SecurityOutcomeUI';
-import { Shield, Play, CheckSquare, Square, StopCircle } from 'lucide-react';
+import { Shield, Play, CheckSquare, Square, StopCircle, Plus, X, FileJson, Edit3 } from 'lucide-react';
 import { useStore } from '../store';
 import { runSecurityAudit, type SecurityAuditConfig } from '../utils/security/engine';
-import { buildBolaMutationCases, mutateEnvValue, resolveBodyEnvVariables } from '../utils/security/mutation';
+import { buildBolaMutationCasesFromScenarios, resolveBodyEnvVariables, type BolaScenario } from '../utils/security/mutation';
+import { parseJsonScenarios } from '../utils/bulkParse';
 import { resolveEnvVariables } from '../utils/env';
+import { KeyValueEditor } from './KeyValueEditor';
 import { EnvironmentSelector } from './EnvironmentSelector';
 import { DangerConfirmationModal } from './DangerConfirmationModal';
 
@@ -37,18 +39,76 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
     attackerAuthHeader: ''
   });
 
-  const [bolaCaseCount, setBolaCaseCount] = useState<number>(3);
-  const [selectedBolaVars, setSelectedBolaVars] = useState<string[]>([]);
-  const [bolaOverrides, setBolaOverrides] = useState<Record<number, Record<string, string>>>({});
+  const [bolaScenarios, setBolaScenarios] = useState<BolaScenario[]>([
+    { id: 'scenario-1', name: 'Scenario 1', variables: {}, disabledKeys: [] }
+  ]);
+  const [activeScenarioId, setActiveScenarioId] = useState<string>('scenario-1');
+  const [isBolaBulk, setIsBolaBulk] = useState(false);
+  const [isPasteJsonOpen, setIsPasteJsonOpen] = useState(false);
+  const [pasteJsonText, setPasteJsonText] = useState('');
+  const [pasteJsonError, setPasteJsonError] = useState<string | null>(null);
 
   const enabledEnvVars = (activeEnvironment?.variables || []).filter(
     v => v.enabled && v.key.trim() !== ''
   );
 
-  useEffect(() => {
-    const validKeys = new Set(enabledEnvVars.map(v => v.key));
-    setSelectedBolaVars(prev => prev.filter(k => validKeys.has(k)));
-  }, [activeEnvironmentId]);
+  const activeScenario = bolaScenarios.find(s => s.id === activeScenarioId) || bolaScenarios[0];
+
+  const updateActiveScenario = (updates: Partial<BolaScenario>) => {
+    setBolaScenarios(prev =>
+      prev.map(s => (s.id === activeScenario.id ? { ...s, ...updates } : s))
+    );
+  };
+
+  const handleAddScenario = () => {
+    const nextNum = bolaScenarios.length + 1;
+    const newId = `scenario-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newScenario: BolaScenario = {
+      id: newId,
+      name: `Scenario ${nextNum}`,
+      variables: {},
+      disabledKeys: []
+    };
+    setBolaScenarios(prev => [...prev, newScenario]);
+    setActiveScenarioId(newId);
+    setIsPasteJsonOpen(false);
+  };
+
+  const handleRemoveScenario = (id: string) => {
+    if (bolaScenarios.length <= 1) return;
+    const idx = bolaScenarios.findIndex(s => s.id === id);
+    const next = bolaScenarios.filter(s => s.id !== id);
+    setBolaScenarios(next);
+    if (activeScenarioId === id) {
+      const fallback = next[Math.max(0, idx - 1)] || next[0];
+      setActiveScenarioId(fallback.id);
+    }
+  };
+
+  const handleApplyPasteJson = () => {
+    try {
+      const parsedScenarios = parseJsonScenarios(pasteJsonText);
+      if (parsedScenarios.length === 1) {
+        updateActiveScenario({
+          variables: { ...activeScenario.variables, ...parsedScenarios[0] }
+        });
+      } else {
+        const created: BolaScenario[] = parsedScenarios.map((vars, idx) => ({
+          id: `scenario-${Date.now()}-${idx}`,
+          name: `Scenario ${idx + 1}`,
+          variables: vars,
+          disabledKeys: []
+        }));
+        setBolaScenarios(created);
+        setActiveScenarioId(created[0].id);
+      }
+      setPasteJsonError(null);
+      setPasteJsonText('');
+      setIsPasteJsonOpen(false);
+    } catch (err: any) {
+      setPasteJsonError(err.message || 'Invalid JSON');
+    }
+  };
 
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
@@ -153,7 +213,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
       }
       const resolvedBody = resolveBodyEnvVariables(req.body, activeEnvironment);
       const bolaMutationCases = config.testBOLA
-        ? buildBolaMutationCases(req, activeEnvironment, selectedBolaVars, bolaCaseCount, bolaOverrides)
+        ? buildBolaMutationCasesFromScenarios(req, activeEnvironment, bolaScenarios)
         : undefined;
       
       const context = { 
@@ -382,16 +442,14 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-[13px] font-semibold text-text-primary">1. Global Authentication & BOLA Mutation Context</h3>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    {activeEnvironment ? `Env: ${activeEnvironment.name}` : 'No active env'}
+                  </span>
                 </div>
                 <div className="border border-border-strong rounded-md overflow-hidden bg-surface-bg shadow-sm">
                   <div className="grid grid-cols-[250px_1fr] border-b border-border-strong text-[11px] font-medium text-text-muted bg-panel-bg">
                     <div className="border-r border-border-strong px-4 py-2">Master Auth Header (e.g. Authorization)</div>
-                    <div className="px-4 py-2 flex items-center justify-between">
-                      <span>BOLA Cases to Run (Keeps Same Auth Token)</span>
-                      <span className="text-[10px] font-mono text-text-secondary">
-                        {activeEnvironment ? `Env: ${activeEnvironment.name}` : 'No active env'}
-                      </span>
-                    </div>
+                    <div className="px-4 py-2">BOLA Strategy</div>
                   </div>
                   <div className="grid grid-cols-[250px_1fr]">
                     <div className="border-r border-border-strong h-[40px]">
@@ -403,135 +461,147 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
                         className="w-full h-full bg-transparent px-4 text-[13px] font-mono focus:outline-none placeholder-text-muted transition-colors"
                       />
                     </div>
-                    <div className="h-[40px] flex items-center px-4 gap-3">
-                      <input 
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={bolaCaseCount}
-                        onChange={e => {
-                          const val = Math.max(1, Math.min(20, Number.parseInt(e.target.value, 10) || 1));
-                          setBolaCaseCount(val);
-                        }}
-                        disabled={!config.testBOLA}
-                        className="w-20 bg-panel-bg border border-border-strong rounded px-2.5 py-1 text-[12px] font-mono text-text-primary focus:outline-none focus:border-accent disabled:opacity-50"
-                      />
-                      <span className="text-[11px] text-text-muted">
-                        {config.testBOLA
-                          ? `Runs ${bolaCaseCount} mutated case(s) with your existing auth token.`
-                          : 'Enable BOLA test below to configure variable mutation.'}
-                      </span>
+                    <div className="h-[40px] flex items-center px-4 text-[11px] text-text-muted">
+                      {config.testBOLA
+                        ? `Runs ${bolaScenarios.length} scenario(s) keeping your existing auth token unchanged.`
+                        : 'Enable Broken Object Level Auth (BOLA) below to configure test scenarios.'}
                     </div>
                   </div>
 
-                  {/* Variable Picker from Active Environment */}
-                  <div className={`border-t border-border-strong px-4 py-3 bg-panel-bg/40 ${!config.testBOLA ? 'opacity-50 pointer-events-none' : ''}`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-medium text-text-muted">
-                        Variables to Mutate (pick 1 or more from selected environment)
-                      </span>
-                      {selectedBolaVars.length > 0 && (
+                  {/* BOLA Scenario Tabs + Toolbar */}
+                  <div className={`border-t border-border-strong ${!config.testBOLA ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <div className="flex items-center justify-between bg-panel-bg border-b border-border-strong px-2">
+                      <div className="flex items-center overflow-x-auto no-scrollbar">
+                        {bolaScenarios.map((scenario) => {
+                          const isActive = scenario.id === activeScenario.id;
+                          return (
+                            <div
+                              key={scenario.id}
+                              onClick={() => {
+                                setActiveScenarioId(scenario.id);
+                                setIsPasteJsonOpen(false);
+                              }}
+                              className={`group flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium cursor-pointer border-b-2 transition-colors whitespace-nowrap ${
+                                isActive
+                                  ? 'border-accent text-accent bg-surface-bg'
+                                  : 'border-transparent text-text-muted hover:text-text-primary'
+                              }`}
+                            >
+                              <span>{scenario.name}</span>
+                              {bolaScenarios.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveScenario(scenario.id);
+                                  }}
+                                  className="p-0.5 rounded hover:bg-surface-hover text-text-muted hover:text-red-400 opacity-60 group-hover:opacity-100"
+                                  title={`Remove ${scenario.name}`}
+                                >
+                                  <X size={11} />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={handleAddScenario}
+                          className="ml-1 p-1.5 rounded text-text-muted hover:text-accent hover:bg-surface-hover transition-colors shrink-0"
+                          title="Add test scenario"
+                        >
+                          <Plus size={13} />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 pl-2">
                         <button
                           type="button"
                           onClick={() => {
-                            setSelectedBolaVars([]);
-                            setBolaOverrides({});
+                            setIsPasteJsonOpen(prev => !prev);
+                            setPasteJsonError(null);
                           }}
-                          className="text-[10px] font-mono text-text-muted hover:text-text-primary"
+                          className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                            isPasteJsonOpen
+                              ? 'bg-accent/15 text-accent'
+                              : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
+                          }`}
                         >
-                          Clear ({selectedBolaVars.length})
+                          <FileJson size={12} />
+                          <span>Paste JSON</span>
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBolaBulk(prev => !prev);
+                            setIsPasteJsonOpen(false);
+                          }}
+                          className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                            isBolaBulk
+                              ? 'bg-accent/15 text-accent'
+                              : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
+                          }`}
+                        >
+                          <Edit3 size={12} />
+                          <span>{isBolaBulk ? 'Key-Value Edit' : 'Bulk Edit'}</span>
+                        </button>
+                      </div>
                     </div>
 
-                    {enabledEnvVars.length === 0 ? (
-                      <div className="text-[11px] text-text-muted italic py-1">
-                        No enabled variables found in the selected environment. Select or configure an environment to pick variables.
+                    {isPasteJsonOpen ? (
+                      <div className="p-3 space-y-2 bg-app-bg">
+                        <div className="text-[11px] text-text-muted">
+                          Paste a JSON object to populate <span className="font-mono text-text-primary">{activeScenario.name}</span>, or a JSON array of objects to create multiple scenarios:
+                        </div>
+                        <textarea
+                          value={pasteJsonText}
+                          onChange={(e) => {
+                            setPasteJsonText(e.target.value);
+                            setPasteJsonError(null);
+                          }}
+                          placeholder={'{"clientId": "99999", "loanId": "88888"}'}
+                          className="w-full h-28 bg-surface-bg border border-border-strong rounded p-2.5 font-mono text-[12px] text-text-primary outline-none focus:border-accent resize-y"
+                          spellCheck={false}
+                        />
+                        {pasteJsonError && (
+                          <div className="text-[11px] text-red-400 font-mono">{pasteJsonError}</div>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsPasteJsonOpen(false);
+                              setPasteJsonError(null);
+                            }}
+                            className="px-2.5 py-1 rounded text-[11px] text-text-secondary hover:bg-surface-hover"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleApplyPasteJson}
+                            className="px-3 py-1 rounded text-[11px] font-medium bg-accent hover:bg-accent-hover text-white"
+                          >
+                            Apply JSON
+                          </button>
+                        </div>
                       </div>
                     ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {enabledEnvVars.map(envVar => {
-                          const isSelected = selectedBolaVars.includes(envVar.key);
-                          return (
-                            <button
-                              key={envVar.key}
-                              type="button"
-                              onClick={() => {
-                                setSelectedBolaVars(prev =>
-                                  prev.includes(envVar.key)
-                                    ? prev.filter(k => k !== envVar.key)
-                                    : [...prev, envVar.key]
-                                );
-                              }}
-                              className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono transition-colors ${
-                                isSelected
-                                  ? 'bg-accent/15 border-accent text-accent'
-                                  : 'bg-surface-bg border-border-strong text-text-secondary hover:text-text-primary hover:border-text-muted'
-                              }`}
-                            >
-                              {isSelected ? <CheckSquare size={12} /> : <Square size={12} className="text-text-muted" />}
-                              <span>{envVar.key}</span>
-                              <span className="text-[10px] text-text-muted max-w-[100px] truncate">
-                                ={envVar.secret ? '•••' : (envVar.value || '""')}
-                              </span>
-                            </button>
-                          );
-                        })}
+                      <div className={isBolaBulk ? 'p-3 min-h-[160px] bg-app-bg' : 'bg-app-bg'}>
+                        <KeyValueEditor
+                          key={activeScenario.id}
+                          items={activeScenario.variables}
+                          onChange={(variables) => updateActiveScenario({ variables })}
+                          disabledKeys={activeScenario.disabledKeys}
+                          onDisabledKeysChange={(disabledKeys) => updateActiveScenario({ disabledKeys })}
+                          keySuggestions={enabledEnvVars.map(v => v.key)}
+                          isBulk={isBolaBulk}
+                          placeholderKey="Env Variable"
+                          placeholderValue="Mutated Value"
+                        />
                       </div>
                     )}
                   </div>
-
-                  {/* Dense Tabular Case Override Matrix */}
-                  {config.testBOLA && selectedBolaVars.length > 0 && (
-                    <div className="border-t border-border-strong overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-[11px] font-mono">
-                        <thead>
-                          <tr className="bg-panel-bg border-b border-border-strong text-text-muted">
-                            <th className="px-3 py-1.5 font-medium border-r border-border-strong w-[84px]">Case</th>
-                            {selectedBolaVars.map(varKey => (
-                              <th key={varKey} className="px-3 py-1.5 font-medium border-r border-border-strong last:border-r-0 min-w-[160px]">
-                                {varKey}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {Array.from({ length: bolaCaseCount }, (_, caseIdx) => (
-                            <tr key={caseIdx} className="border-b border-border-subtle last:border-b-0 hover:bg-surface-hover/20">
-                              <td className="px-3 py-1.5 text-text-secondary border-r border-border-strong whitespace-nowrap">
-                                Case #{caseIdx + 1}
-                              </td>
-                              {selectedBolaVars.map(varKey => {
-                                const baseVal = enabledEnvVars.find(v => v.key === varKey)?.value ?? '';
-                                const autoPreview = mutateEnvValue(baseVal, caseIdx);
-                                const overrideVal = bolaOverrides[caseIdx]?.[varKey] ?? '';
-                                return (
-                                  <td key={varKey} className="p-0 border-r border-border-strong last:border-r-0">
-                                    <input
-                                      type="text"
-                                      value={overrideVal}
-                                      onChange={e => {
-                                        const val = e.target.value;
-                                        setBolaOverrides(prev => ({
-                                          ...prev,
-                                          [caseIdx]: {
-                                            ...(prev[caseIdx] || {}),
-                                            [varKey]: val
-                                          }
-                                        }));
-                                      }}
-                                      placeholder={`Auto: ${autoPreview}`}
-                                      className="w-full bg-transparent px-3 py-1.5 text-[11px] font-mono text-text-primary placeholder-text-muted focus:outline-none focus:bg-accent/5"
-                                    />
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
                 </div>
               </div>
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mutateEnvValue, buildBolaMutationCases, resolveBodyEnvVariables } from './mutation';
+import { mutateEnvValue, buildBolaMutationCases, buildBolaMutationCasesFromScenarios, resolveBodyEnvVariables } from './mutation';
 import type { Environment } from '../../store';
 
 describe('security/mutation', () => {
@@ -98,5 +98,31 @@ describe('security/mutation', () => {
       2
     );
     expect(unusedCases).toEqual([]);
+  });
+
+  it('builds BOLA cases from scenario tabs respecting disabledKeys and referenced vars', () => {
+    const env: Environment = {
+      id: 'env-1',
+      name: 'Test',
+      variables: [
+        { id: 'v1', key: 'baseUrl', value: 'https://api.example.com', enabled: true },
+        { id: 'v2', key: 'clientId', value: '12345', enabled: true },
+        { id: 'v3', key: 'loanId', value: '23323', enabled: true },
+      ],
+    };
+
+    const cases = buildBolaMutationCasesFromScenarios(
+      { url: '{{baseUrl}}/clients/{{clientId}}', headers: {} },
+      env,
+      [
+        { id: 's1', name: 'Scenario 1', variables: { clientId: '999', loanId: '888' }, disabledKeys: [] },
+        { id: 's2', name: 'Scenario 2', variables: { clientId: '777' }, disabledKeys: ['clientId'] },
+      ]
+    );
+
+    expect(cases).toHaveLength(1);
+    expect(cases[0].scenarioName).toBe('Scenario 1');
+    expect(cases[0].mutatedVariables).toEqual({ clientId: '999' });
+    expect(cases[0].url).toBe('https://api.example.com/clients/999');
   });
 });

@@ -3,10 +3,18 @@ import { resolveEnvVariables } from '../env';
 
 export interface BolaMutationCase {
   caseNumber: number;
+  scenarioName?: string;
   mutatedVariables: Record<string, string>;
   url: string;
   headers: Record<string, string>;
   body?: any;
+}
+
+export interface BolaScenario {
+  id: string;
+  name: string;
+  variables: Record<string, string>;
+  disabledKeys: string[];
 }
 
 /**
@@ -186,6 +194,53 @@ export function buildBolaMutationCases(
       body: resolveBodyEnvVariables(req.body, activeEnvironment, mutatedVariables),
     });
   }
+
+  return cases;
+}
+
+/**
+ * Generates BOLA mutation cases from user-defined scenario tabs, filtering each scenario's
+ * variables to only those actually referenced by the target request.
+ */
+export function buildBolaMutationCasesFromScenarios(
+  req: Pick<RequestItem, 'url' | 'headers' | 'body'>,
+  activeEnvironment: Environment | undefined | null,
+  scenarios: BolaScenario[]
+): BolaMutationCase[] {
+  if (scenarios.length === 0) {
+    return [];
+  }
+
+  const referencedVars = extractReferencedEnvVars(req);
+  const cases: BolaMutationCase[] = [];
+
+  scenarios.forEach((scenario, idx) => {
+    const mutatedVariables: Record<string, string> = {};
+    for (const [rawKey, val] of Object.entries(scenario.variables || {})) {
+      const key = rawKey.trim();
+      if (!key || scenario.disabledKeys?.includes(key)) continue;
+      if (!referencedVars.has(key)) continue;
+      mutatedVariables[key] = val;
+    }
+
+    if (Object.keys(mutatedVariables).length === 0) {
+      return;
+    }
+
+    const resolvedHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(req.headers || {})) {
+      resolvedHeaders[k] = resolveEnvVariables(v, activeEnvironment, mutatedVariables);
+    }
+
+    cases.push({
+      caseNumber: idx + 1,
+      scenarioName: scenario.name,
+      mutatedVariables,
+      url: resolveEnvVariables(req.url, activeEnvironment, mutatedVariables),
+      headers: resolvedHeaders,
+      body: resolveBodyEnvVariables(req.body, activeEnvironment, mutatedVariables),
+    });
+  });
 
   return cases;
 }

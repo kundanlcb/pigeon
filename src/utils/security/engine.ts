@@ -1,5 +1,8 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import { getSecret } from '../secrets';
+import type { BolaMutationCase } from './mutation';
+
+export type { BolaMutationCase };
 
 export type RiskLevel = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'PASS';
 export type TestCategory = 'BOLA' | 'MASS_ASSIGNMENT' | 'BROKEN_AUTH' | 'VERB_TAMPERING' | 'FUZZING';
@@ -32,6 +35,7 @@ export interface SecurityAuditConfig {
   authHeaderName: string;
   testBOLA: boolean;
   attackerAuthHeader: string;
+  bolaMutationCases?: BolaMutationCase[];
   testBrokenAuth: boolean;
   testMassAssignment: boolean;
   testVerbTampering: boolean;
@@ -128,7 +132,69 @@ export async function runSecurityAudit(
 
   // 1. Broken Object Level Authorization (BOLA)
   checkAbort();
-  if (config.testBOLA && config.attackerAuthHeader) {
+  if (config.testBOLA && config.bolaMutationCases && config.bolaMutationCases.length > 0) {
+    onProgress(`[*] Queueing BOLA / IDOR variable-mutation tests (${config.bolaMutationCases.length} case(s), keeping auth token unchanged)...`);
+    const resolvedAuthKey = Object.keys(resolvedBase.headers).find(
+      key => key.toLowerCase() === config.authHeaderName.toLowerCase()
+    );
+    const resolvedAuthVal = resolvedAuthKey ? resolvedBase.headers[resolvedAuthKey] : undefined;
+
+    for (const caseItem of config.bolaMutationCases) {
+      checkAbort();
+      const caseHeaders = { ...caseItem.headers };
+      if (resolvedAuthKey && resolvedAuthVal) {
+        const hasCaseAuth = Object.keys(caseHeaders).some(
+          k => k.toLowerCase() === config.authHeaderName.toLowerCase()
+        );
+        if (!hasCaseAuth) {
+          caseHeaders[resolvedAuthKey] = resolvedAuthVal;
+        }
+      }
+
+      const mutatedSummary = Object.entries(caseItem.mutatedVariables)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', ');
+
+      onProgress(`    [*] Case #${caseItem.caseNumber}: ${mutatedSummary}`);
+      const bolaRes = await sendAuditRequest(caseItem.url, resolvedBase.method, caseHeaders, caseItem.body, abortSignal);
+
+      if (bolaRes.status >= 200 && bolaRes.status < 300) {
+        onProgress(`    [!] BOLA Case #${caseItem.caseNumber} failed: Endpoint returned [${bolaRes.status}] with same token (${mutatedSummary})`);
+        findings.push({
+          id: `bola-mut-${caseItem.caseNumber}`,
+          category: 'BOLA',
+          title: `Broken Object Level Authorization (Case #${caseItem.caseNumber})`,
+          description: `The server returned ${bolaRes.status} with the same auth token when mutating: ${mutatedSummary}.`,
+          risk: 'CRITICAL',
+          remediation: 'Ensure the backend verifies that the authenticated user owns or is authorized to access the mutated resource.',
+          payloadSent: `Mutated: { ${mutatedSummary} } | URL: ${caseItem.url}`,
+          requestHeaders: caseHeaders,
+          requestBody: caseItem.body,
+          responseHeaders: bolaRes.headers,
+          responseBody: bolaRes.body,
+          statusCode: bolaRes.status,
+          responseTime: bolaRes.duration
+        });
+      } else {
+        onProgress(`    [✓] BOLA Case #${caseItem.caseNumber} passed: Server rejected [${bolaRes.status}] (${mutatedSummary})`);
+        findings.push({
+          id: `bola-mut-pass-${caseItem.caseNumber}`,
+          category: 'BOLA',
+          title: `BOLA / IDOR Check (Case #${caseItem.caseNumber})`,
+          description: `Server rejected mutated request (${mutatedSummary}) with status ${bolaRes.status}.`,
+          risk: 'PASS',
+          remediation: '',
+          payloadSent: `Mutated: { ${mutatedSummary} } | URL: ${caseItem.url}`,
+          requestHeaders: caseHeaders,
+          requestBody: caseItem.body,
+          responseHeaders: bolaRes.headers,
+          responseBody: bolaRes.body,
+          statusCode: bolaRes.status,
+          responseTime: bolaRes.duration
+        });
+      }
+    }
+  } else if (config.testBOLA && config.attackerAuthHeader) {
     onProgress('[*] Queueing BOLA / IDOR test...');
     const bolaHeaders = { ...resolvedBase.headers };
     
@@ -163,6 +229,8 @@ export async function runSecurityAudit(
         remediation: '', requestHeaders: bolaHeaders, requestBody: resolvedBase.body, responseHeaders: bolaRes.headers, responseBody: bolaRes.body, statusCode: bolaRes.status, responseTime: bolaRes.duration});
       onProgress(`[✓] BOLA test passed: Server rejected secondary token [${bolaRes.status}]`);
     }
+  } else if (config.testBOLA) {
+    onProgress('[-] Skipping BOLA test (Endpoint does not reference any selected mutation variables).');
   } else if (!config.testBOLA) {
     onProgress('[-] Skipping BOLA test (Disabled).');
   }

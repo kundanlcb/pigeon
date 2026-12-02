@@ -29,6 +29,31 @@ export function CurlModal({ isOpen, onClose, mode, request, targetCollectionId, 
   const [resolvedVars, setResolvedVars] = useState<Record<string, string>>({});
   const [format, setFormat] = useState<'curl' | 'postman' | 'bruno'>('curl');
   const [parsedPreview, setParsedPreview] = useState<{ method?: string, url?: string, headersCount?: number, hasBody?: boolean } | null>(null);
+  const [requestName, setRequestName] = useState('');
+  const [isNameManuallyEdited, setIsNameManuallyEdited] = useState(false);
+
+  const formatDefaultRequestName = (method: string, rawUrl: string): string => {
+    const upperMethod = (method || 'GET').toUpperCase();
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return upperMethod;
+
+    let path = '/';
+    const envPrefixMatch = trimmed.match(/^\{\{[^}]+\}\}(.*)$/);
+    if (envPrefixMatch) {
+      const rest = envPrefixMatch[1].split(/[?#]/)[0];
+      path = rest ? (rest.startsWith('/') ? rest : `/${rest}`) : '/';
+    } else {
+      try {
+        const normalized = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `http://${trimmed}`;
+        const parsedUrl = new URL(normalized);
+        path = parsedUrl.pathname || '/';
+      } catch {
+        path = trimmed.split(/[?#]/)[0] || '/';
+      }
+    }
+
+    return `${upperMethod} ${path}`;
+  };
 
   useEffect(() => {
     let isCancelled = false;
@@ -75,6 +100,8 @@ export function CurlModal({ isOpen, onClose, mode, request, targetCollectionId, 
     } else if (isOpen && mode === 'import') {
       setCurlText('');
       setParsedPreview(null);
+      setRequestName('');
+      setIsNameManuallyEdited(false);
     }
   }, [isOpen, mode, request, format, resolveEnv, resolvedVars]);
 
@@ -88,13 +115,22 @@ export function CurlModal({ isOpen, onClose, mode, request, targetCollectionId, 
           headersCount: Object.keys(parsed.headers || {}).length,
           hasBody: !!parsed.body
         });
+        if (!isNameManuallyEdited) {
+          setRequestName(parsed.url ? formatDefaultRequestName(parsed.method || 'GET', parsed.url) : '');
+        }
       } catch {
         setParsedPreview(null);
+        if (!isNameManuallyEdited) {
+          setRequestName('');
+        }
       }
     } else {
       setParsedPreview(null);
+      if (!isNameManuallyEdited) {
+        setRequestName('');
+      }
     }
-  }, [curlText, mode]);
+  }, [curlText, mode, isNameManuallyEdited]);
 
   if (!isOpen) return null;
 
@@ -105,8 +141,9 @@ export function CurlModal({ isOpen, onClose, mode, request, targetCollectionId, 
       if (parsed.url) {
         if (collections.length > 0) {
           const colId = targetCollectionId || collections[0].id;
+          const finalName = requestName.trim() || formatDefaultRequestName(parsed.method || 'GET', parsed.url);
           addRequest(colId, {
-            name: 'Imported cURL',
+            name: finalName,
             method: parsed.method || 'GET',
             url: parsed.url,
             headers: parsed.headers || {},
@@ -195,6 +232,25 @@ export function CurlModal({ isOpen, onClose, mode, request, targetCollectionId, 
                   (No active environment)
                 </span>
               )}
+            </div>
+          )}
+
+          {mode === 'import' && (
+            <div className="mb-3">
+              <label className="block text-[11px] font-medium text-text-secondary mb-1">
+                Request Name
+              </label>
+              <input
+                type="text"
+                value={requestName}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRequestName(val);
+                  setIsNameManuallyEdited(val.trim().length > 0);
+                }}
+                placeholder="GET /v1/users (auto-filled from cURL)"
+                className="w-full bg-panel-bg border border-border-strong rounded-lg px-3 py-1.5 text-[12px] text-text-primary outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all"
+              />
             </div>
           )}
 

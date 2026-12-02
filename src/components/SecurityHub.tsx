@@ -3,6 +3,7 @@ import { SecurityOutcomeUI, type RequestFindings } from './SecurityOutcomeUI';
 import { Shield, Play, CheckSquare, Square, StopCircle } from 'lucide-react';
 import { useStore } from '../store';
 import { runSecurityAudit, type SecurityAuditConfig } from '../utils/security/engine';
+import { buildBolaMutationCases, mutateEnvValue, resolveBodyEnvVariables } from '../utils/security/mutation';
 import { resolveEnvVariables } from '../utils/env';
 import { EnvironmentSelector } from './EnvironmentSelector';
 import { DangerConfirmationModal } from './DangerConfirmationModal';
@@ -35,6 +36,19 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
     authHeaderName: 'Authorization',
     attackerAuthHeader: ''
   });
+
+  const [bolaCaseCount, setBolaCaseCount] = useState<number>(3);
+  const [selectedBolaVars, setSelectedBolaVars] = useState<string[]>([]);
+  const [bolaOverrides, setBolaOverrides] = useState<Record<number, Record<string, string>>>({});
+
+  const enabledEnvVars = (activeEnvironment?.variables || []).filter(
+    v => v.enabled && v.key.trim() !== ''
+  );
+
+  useEffect(() => {
+    const validKeys = new Set(enabledEnvVars.map(v => v.key));
+    setSelectedBolaVars(prev => prev.filter(k => validKeys.has(k)));
+  }, [activeEnvironmentId]);
 
   const [isRunning, setIsRunning] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
@@ -137,19 +151,23 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
       for (const [k, v] of Object.entries(req.headers || {})) {
         resolvedHeaders[k] = resolveEnvVariables(v, activeEnvironment);
       }
+      const resolvedBody = resolveBodyEnvVariables(req.body, activeEnvironment);
+      const bolaMutationCases = config.testBOLA
+        ? buildBolaMutationCases(req, activeEnvironment, selectedBolaVars, bolaCaseCount, bolaOverrides)
+        : undefined;
       
       const context = { 
         url: resolvedUrl, 
         method: req.method, 
         headers: resolvedHeaders, 
-        body: req.body,
+        body: resolvedBody,
         authorizationHeaderKeychainRef: req.authorizationHeaderInKeychain ? req.authorizationHeaderKeychainRef : undefined
       };
 
       try {
         const endpointFindings = await runSecurityAudit(
           context,
-          config,
+          { ...config, bolaMutationCases },
           (msg) => {
             runLogs.push(msg);
             setLogs([...runLogs]);
@@ -360,15 +378,20 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
           ) : (
             <div className="space-y-10 overflow-y-auto h-full pb-10">
               
-              {/* Authentication Context */}
+              {/* Authentication Context & BOLA Variable Mutation */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[13px] font-semibold text-text-primary">1. Global Authentication Context</h3>
+                  <h3 className="text-[13px] font-semibold text-text-primary">1. Global Authentication & BOLA Mutation Context</h3>
                 </div>
                 <div className="border border-border-strong rounded-md overflow-hidden bg-surface-bg shadow-sm">
                   <div className="grid grid-cols-[250px_1fr] border-b border-border-strong text-[11px] font-medium text-text-muted bg-panel-bg">
                     <div className="border-r border-border-strong px-4 py-2">Master Auth Header (e.g. Authorization)</div>
-                    <div className="px-4 py-2">Secondary Attacker Token (For BOLA)</div>
+                    <div className="px-4 py-2 flex items-center justify-between">
+                      <span>BOLA Cases to Run (Keeps Same Auth Token)</span>
+                      <span className="text-[10px] font-mono text-text-secondary">
+                        {activeEnvironment ? `Env: ${activeEnvironment.name}` : 'No active env'}
+                      </span>
+                    </div>
                   </div>
                   <div className="grid grid-cols-[250px_1fr]">
                     <div className="border-r border-border-strong h-[40px]">
@@ -380,17 +403,135 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
                         className="w-full h-full bg-transparent px-4 text-[13px] font-mono focus:outline-none placeholder-text-muted transition-colors"
                       />
                     </div>
-                    <div className="h-[40px]">
+                    <div className="h-[40px] flex items-center px-4 gap-3">
                       <input 
-                        type="text" 
-                        value={config.attackerAuthHeader}
-                        onChange={e => setConfig({...config, attackerAuthHeader: e.target.value})}
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={bolaCaseCount}
+                        onChange={e => {
+                          const val = Math.max(1, Math.min(20, Number.parseInt(e.target.value, 10) || 1));
+                          setBolaCaseCount(val);
+                        }}
                         disabled={!config.testBOLA}
-                        placeholder={config.testBOLA ? "Bearer eyJhbG..." : "Enable BOLA test to enter token..."}
-                        className="w-full h-full bg-transparent px-4 text-[13px] font-mono focus:outline-none placeholder-text-muted disabled:opacity-50 transition-colors"
+                        className="w-20 bg-panel-bg border border-border-strong rounded px-2.5 py-1 text-[12px] font-mono text-text-primary focus:outline-none focus:border-accent disabled:opacity-50"
                       />
+                      <span className="text-[11px] text-text-muted">
+                        {config.testBOLA
+                          ? `Runs ${bolaCaseCount} mutated case(s) with your existing auth token.`
+                          : 'Enable BOLA test below to configure variable mutation.'}
+                      </span>
                     </div>
                   </div>
+
+                  {/* Variable Picker from Active Environment */}
+                  <div className={`border-t border-border-strong px-4 py-3 bg-panel-bg/40 ${!config.testBOLA ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-medium text-text-muted">
+                        Variables to Mutate (pick 1 or more from selected environment)
+                      </span>
+                      {selectedBolaVars.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedBolaVars([]);
+                            setBolaOverrides({});
+                          }}
+                          className="text-[10px] font-mono text-text-muted hover:text-text-primary"
+                        >
+                          Clear ({selectedBolaVars.length})
+                        </button>
+                      )}
+                    </div>
+
+                    {enabledEnvVars.length === 0 ? (
+                      <div className="text-[11px] text-text-muted italic py-1">
+                        No enabled variables found in the selected environment. Select or configure an environment to pick variables.
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {enabledEnvVars.map(envVar => {
+                          const isSelected = selectedBolaVars.includes(envVar.key);
+                          return (
+                            <button
+                              key={envVar.key}
+                              type="button"
+                              onClick={() => {
+                                setSelectedBolaVars(prev =>
+                                  prev.includes(envVar.key)
+                                    ? prev.filter(k => k !== envVar.key)
+                                    : [...prev, envVar.key]
+                                );
+                              }}
+                              className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono transition-colors ${
+                                isSelected
+                                  ? 'bg-accent/15 border-accent text-accent'
+                                  : 'bg-surface-bg border-border-strong text-text-secondary hover:text-text-primary hover:border-text-muted'
+                              }`}
+                            >
+                              {isSelected ? <CheckSquare size={12} /> : <Square size={12} className="text-text-muted" />}
+                              <span>{envVar.key}</span>
+                              <span className="text-[10px] text-text-muted max-w-[100px] truncate">
+                                ={envVar.secret ? '•••' : (envVar.value || '""')}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Dense Tabular Case Override Matrix */}
+                  {config.testBOLA && selectedBolaVars.length > 0 && (
+                    <div className="border-t border-border-strong overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[11px] font-mono">
+                        <thead>
+                          <tr className="bg-panel-bg border-b border-border-strong text-text-muted">
+                            <th className="px-3 py-1.5 font-medium border-r border-border-strong w-[84px]">Case</th>
+                            {selectedBolaVars.map(varKey => (
+                              <th key={varKey} className="px-3 py-1.5 font-medium border-r border-border-strong last:border-r-0 min-w-[160px]">
+                                {varKey}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Array.from({ length: bolaCaseCount }, (_, caseIdx) => (
+                            <tr key={caseIdx} className="border-b border-border-subtle last:border-b-0 hover:bg-surface-hover/20">
+                              <td className="px-3 py-1.5 text-text-secondary border-r border-border-strong whitespace-nowrap">
+                                Case #{caseIdx + 1}
+                              </td>
+                              {selectedBolaVars.map(varKey => {
+                                const baseVal = enabledEnvVars.find(v => v.key === varKey)?.value ?? '';
+                                const autoPreview = mutateEnvValue(baseVal, caseIdx);
+                                const overrideVal = bolaOverrides[caseIdx]?.[varKey] ?? '';
+                                return (
+                                  <td key={varKey} className="p-0 border-r border-border-strong last:border-r-0">
+                                    <input
+                                      type="text"
+                                      value={overrideVal}
+                                      onChange={e => {
+                                        const val = e.target.value;
+                                        setBolaOverrides(prev => ({
+                                          ...prev,
+                                          [caseIdx]: {
+                                            ...(prev[caseIdx] || {}),
+                                            [varKey]: val
+                                          }
+                                        }));
+                                      }}
+                                      placeholder={`Auto: ${autoPreview}`}
+                                      className="w-full bg-transparent px-3 py-1.5 text-[11px] font-mono text-text-primary placeholder-text-muted focus:outline-none focus:bg-accent/5"
+                                    />
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -406,7 +547,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
                   )}
                   {renderConfigToggle(
                     "Broken Object Level Auth (BOLA)", 
-                    "Tests if a different user can access this resource. Requires a secondary token.", 
+                    "Keeps the same auth token and mutates selected environment variables across N cases to detect IDOR.", 
                     config.testBOLA, 
                     (v) => setConfig({ ...config, testBOLA: v })
                   )}

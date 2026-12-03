@@ -386,7 +386,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
                     <div className="flex items-center flex-1 min-w-0 mr-4">
                       <span className="text-text-secondary mr-2 shrink-0">Auditing:</span>
                       {progress.currentMethod && (
-                        <span className={`font-bold text-[10px] mr-1.5 w-12 text-left shrink-0 ${
+                        <span className={`font-bold text-[10px] mr-1 w-[42px] text-left shrink-0 ${
                           progress.currentMethod === 'GET' ? 'text-method-get' :
                           progress.currentMethod === 'POST' ? 'text-method-post' :
                           progress.currentMethod === 'PUT' ? 'text-method-put' :

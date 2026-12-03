@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState } from 'react';
-import { Play, ChevronDown, ChevronRight, Check, AlertTriangle, Download, Shield, Filter } from 'lucide-react';
+import { Play, ChevronDown, ChevronRight, Check, AlertTriangle, Download, Shield, Filter, Search, X } from 'lucide-react';
 import { RequestResponseDetails } from './RequestResponseDetails';
 import type { AuditFinding } from '../utils/security/engine';
 
@@ -76,6 +76,14 @@ export function SecurityOutcomeUI({
 }: SecurityOutcomeUIProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const [filterCheckType, setFilterCheckType] = useState<string>('ALL');
+  const [filterMethod, setFilterMethod] = useState<string>('ALL');
+  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const availableMethods = (() => {
+    if (!groupedFindings) return [];
+    return Array.from(new Set(groupedFindings.map(g => g.requestMethod.toUpperCase())));
+  })();
 
   const availableCheckOptions = (() => {
     if (!groupedFindings) return SECURITY_CHECK_OPTIONS;
@@ -155,120 +163,208 @@ export function SecurityOutcomeUI({
       </div>
 
       {/* Findings List (Row by Row, grouped by Request) */}
-      {(groupedFindings && (!isLogsExpanded || isRunning)) && (
-        <div className={`flex flex-col flex-1 min-h-0 w-full bg-panel-bg border border-border-strong rounded-md overflow-hidden shadow-sm`}>
+      {(groupedFindings && (!isLogsExpanded || isRunning)) && (() => {
+        const riskWeights: Record<string, number> = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+        const q = searchQuery.trim().toLowerCase();
+
+        const matchesFinding = (f: AuditFinding, groupMatchesSearch: boolean) => {
+          if (f.risk === 'PASS') return false;
+          if (filterCheckType !== 'ALL' && f.category !== filterCheckType) return false;
+          if (['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(filterStatus) && f.risk !== filterStatus) return false;
+          if (q && !groupMatchesSearch) {
+            const hay = `${f.title} ${f.description} ${f.payloadSent || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        };
+
+        const processedGroups = groupedFindings
+          .filter(group => filterMethod === 'ALL' || group.requestMethod.toUpperCase() === filterMethod)
+          .map(group => {
+            const groupSearchHay = `${group.requestName} ${group.requestUrl || ''} ${group.requestMethod}`.toLowerCase();
+            const groupMatchesSearch = !q || groupSearchHay.includes(q);
+            const vulns = group.findings
+              .filter(f => matchesFinding(f, groupMatchesSearch))
+              .sort((a, b) => (riskWeights[b.risk] || 0) - (riskWeights[a.risk] || 0));
+
+            const hasAnyMatchingFindingText = group.findings.some(f => {
+              if (filterCheckType !== 'ALL' && f.category !== filterCheckType) return false;
+              if (!q || groupMatchesSearch) return true;
+              const hay = `${f.title} ${f.description} ${f.payloadSent || ''}`.toLowerCase();
+              return hay.includes(q);
+            });
+
+            return {
+              group,
+              vulns,
+              hasMatchingVulns: vulns.length > 0,
+              hasAnyMatchingFindingText,
+            };
+          });
+
+        const visibleItems = processedGroups.filter(item => {
+          if (q && !item.hasAnyMatchingFindingText) return false;
+          if (filterStatus === 'ISSUES' || ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(filterStatus)) {
+            return item.hasMatchingVulns;
+          }
+          if (filterStatus === 'PASSED') {
+            return !item.hasMatchingVulns;
+          }
+          if (filterCheckType !== 'ALL') {
+            return item.hasMatchingVulns;
+          }
+          return true;
+        }).sort((a, b) => {
+          const maxRiskA = a.vulns.length > 0 ? (riskWeights[a.vulns[0].risk] || 0) : 0;
+          const maxRiskB = b.vulns.length > 0 ? (riskWeights[b.vulns[0].risk] || 0) : 0;
+          return maxRiskB - maxRiskA;
+        });
+
+        let critical = 0, high = 0, medium = 0, low = 0, affected = 0;
+        visibleItems.forEach(({ vulns }) => {
+          if (vulns.length > 0) affected++;
+          vulns.forEach(v => {
+            if (v.risk === 'CRITICAL') critical++;
+            else if (v.risk === 'HIGH') high++;
+            else if (v.risk === 'MEDIUM') medium++;
+            else if (v.risk === 'LOW') low++;
+          });
+        });
+
+        const hasActiveFilters = Boolean(q) || filterMethod !== 'ALL' || filterStatus !== 'ALL' || filterCheckType !== 'ALL';
+
+        return (
+        <div className="flex flex-col flex-1 min-h-0 w-full bg-panel-bg border border-border-strong rounded-md overflow-hidden shadow-sm">
           <div className="bg-app-bg px-4 py-2 border-b border-border-strong text-[11px] font-bold text-text-muted uppercase tracking-wider flex justify-between items-center shrink-0">
             <span>Audit Findings</span>
             <div className="flex items-center space-x-3 text-[11px] font-medium text-text-secondary normal-case tracking-normal">
-              {(() => {
-                let critical = 0, high = 0, medium = 0, low = 0, affected = 0;
-                groupedFindings.forEach(g => {
-                  const vulns = g.findings.filter(f => {
-                    if (f.risk === 'PASS') return false;
-                    if (filterCheckType !== 'ALL' && f.category !== filterCheckType) return false;
-                    return true;
-                  });
-                  if (vulns.length > 0) affected++;
-                  vulns.forEach(v => {
-                    if (v.risk === 'CRITICAL') critical++;
-                    else if (v.risk === 'HIGH') high++;
-                    else if (v.risk === 'MEDIUM') medium++;
-                    else if (v.risk === 'LOW') low++;
-                  });
-                });
-                
-                return (
-                  <>
-                    {critical > 0 && <span className="text-purple-400">{critical} Critical</span>}
-                    {high > 0 && <span className="text-red-400">{high} High</span>}
-                    {medium > 0 && <span className="text-yellow-400">{medium} Medium</span>}
-                    {low > 0 && <span className="text-blue-400">{low} Low</span>}
-                    {(critical > 0 || high > 0 || medium > 0 || low > 0) && <span className="opacity-40">|</span>}
-                    <span>{affected} {affected === 1 ? 'endpoint' : 'endpoints'} affected</span>
-                    {exportReport && (
-                      <>
-                        <div className="w-px h-3 bg-border-strong mx-1" />
-                        <button
-                          onClick={() => {
-                            if (!exportReport) return;
-                            const filtered = groupedFindings.map(group => {
-                              const vulns = group.findings.filter(f => {
-                                if (f.risk === 'PASS') return false;
-                                if (filterCheckType !== 'ALL' && f.category !== filterCheckType) return false;
-                                return true;
-                              });
-                              return { ...group, findings: vulns };
-                            }).filter(group => group.findings.length > 0);
-                            exportReport(filtered);
-                          }}
-                          className="flex items-center space-x-1.5 px-2 py-1 rounded text-[11px] font-medium transition-all bg-surface-bg text-text-secondary border border-border-strong hover:bg-surface-hover hover:text-text-primary normal-case"
-                        >
-                          <Download size={12} />
-                          <span>Export</span>
-                        </button>
-                      </>
-                    )}
-                    <div className="w-px h-3 bg-border-strong mx-1" />
-                    <div className="flex items-center space-x-2 relative group">
-                      <Filter size={12} className="text-text-muted" />
-                      <select 
-                        title="Filter by Security Check"
-                        className="bg-transparent text-[11px] font-medium text-text-secondary outline-none cursor-pointer hover:text-text-primary transition-colors appearance-none pr-3.5"
-                        value={filterCheckType}
-                        onChange={(e) => setFilterCheckType(e.target.value)}
-                      >
-                        {availableCheckOptions.map(opt => (
-                          <option key={opt.id} value={opt.id} className="bg-panel-bg text-text-primary">
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown size={10} className="absolute right-0 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-                    </div>
-                  </>
-                );
-              })()}
+              {critical > 0 && <span className="text-purple-400">{critical} Critical</span>}
+              {high > 0 && <span className="text-red-400">{high} High</span>}
+              {medium > 0 && <span className="text-yellow-400">{medium} Medium</span>}
+              {low > 0 && <span className="text-blue-400">{low} Low</span>}
+              {(critical > 0 || high > 0 || medium > 0 || low > 0) && <span className="opacity-40">|</span>}
+              <span>{affected} {affected === 1 ? 'endpoint' : 'endpoints'} affected</span>
+              {exportReport && (
+                <>
+                  <div className="w-px h-3 bg-border-strong mx-1" />
+                  <button
+                    onClick={() => {
+                      const filtered = visibleItems
+                        .filter(item => item.vulns.length > 0)
+                        .map(item => ({ ...item.group, findings: item.vulns }));
+                      exportReport(filtered);
+                    }}
+                    className="flex items-center space-x-1.5 px-2 py-1 rounded text-[11px] font-medium transition-all bg-surface-bg text-text-secondary border border-border-strong hover:bg-surface-hover hover:text-text-primary normal-case"
+                  >
+                    <Download size={12} />
+                    <span>Export</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
+          {/* Search & Multi-Filter Bar */}
+          <div className="bg-surface-bg/60 px-3 py-2 border-b border-border-strong flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center flex-1 min-w-[180px] bg-app-bg border border-border-strong rounded px-2.5 py-1 focus-within:border-accent">
+              <Search size={12} className="text-text-muted mr-2 shrink-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search endpoint, URL, or finding..."
+                className="w-full bg-transparent text-[11px] text-text-primary placeholder-text-muted outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-text-muted hover:text-text-primary ml-1"
+                  title="Clear search"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+
+            {/* HTTP Method Filter */}
+            <div className="flex items-center relative bg-app-bg border border-border-strong rounded px-2 py-1">
+              <select
+                title="Filter by HTTP Method"
+                className="bg-transparent text-[11px] font-medium text-text-secondary outline-none cursor-pointer hover:text-text-primary appearance-none pr-4"
+                value={filterMethod}
+                onChange={(e) => setFilterMethod(e.target.value)}
+              >
+                <option value="ALL" className="bg-panel-bg text-text-primary">All Methods</option>
+                {availableMethods.map(m => (
+                  <option key={m} value={m} className="bg-panel-bg text-text-primary">{m}</option>
+                ))}
+              </select>
+              <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+            </div>
+
+            {/* Audit Status Filter */}
+            <div className="flex items-center relative bg-app-bg border border-border-strong rounded px-2 py-1">
+              <select
+                title="Filter by Audit Status"
+                className="bg-transparent text-[11px] font-medium text-text-secondary outline-none cursor-pointer hover:text-text-primary appearance-none pr-4"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+              >
+                <option value="ALL" className="bg-panel-bg text-text-primary">All Status</option>
+                <option value="ISSUES" className="bg-panel-bg text-text-primary">Issues Only</option>
+                <option value="PASSED" className="bg-panel-bg text-text-primary">Passed Only</option>
+                <option value="CRITICAL" className="bg-panel-bg text-text-primary">Critical</option>
+                <option value="HIGH" className="bg-panel-bg text-text-primary">High</option>
+                <option value="MEDIUM" className="bg-panel-bg text-text-primary">Medium</option>
+                <option value="LOW" className="bg-panel-bg text-text-primary">Low</option>
+              </select>
+              <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+            </div>
+
+            {/* Security Mechanism Filter */}
+            <div className="flex items-center relative bg-app-bg border border-border-strong rounded px-2 py-1">
+              <Filter size={11} className="text-text-muted mr-1.5 shrink-0" />
+              <select
+                title="Filter by Security Mechanism"
+                className="bg-transparent text-[11px] font-medium text-text-secondary outline-none cursor-pointer hover:text-text-primary appearance-none pr-4"
+                value={filterCheckType}
+                onChange={(e) => setFilterCheckType(e.target.value)}
+              >
+                {availableCheckOptions.map(opt => (
+                  <option key={opt.id} value={opt.id} className="bg-panel-bg text-text-primary">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setFilterMethod('ALL');
+                  setFilterStatus('ALL');
+                  setFilterCheckType('ALL');
+                }}
+                className="text-[11px] text-text-muted hover:text-text-primary px-1.5 py-1"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
           <div className="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1">
-            {(() => {
-              const riskWeights: Record<string, number> = { 'CRITICAL': 4, 'HIGH': 3, 'MEDIUM': 2, 'LOW': 1 };
-              const processedGroups = groupedFindings.map(group => {
-                const vulns = group.findings.filter(f => {
-                  if (f.risk === 'PASS') return false;
-                  if (filterCheckType !== 'ALL' && f.category !== filterCheckType) return false;
-                  return true;
-                }).sort((a, b) => (riskWeights[b.risk] || 0) - (riskWeights[a.risk] || 0));
-
-                return {
-                  group,
-                  vulns,
-                  hasMatchingVulns: vulns.length > 0
-                };
-              });
-
-              const visibleItems = processedGroups.filter(item => {
-                if (filterCheckType === 'ALL') return true;
-                return item.hasMatchingVulns;
-              }).sort((a, b) => {
-                const maxRiskA = a.vulns.length > 0 ? (riskWeights[a.vulns[0].risk] || 0) : 0;
-                const maxRiskB = b.vulns.length > 0 ? (riskWeights[b.vulns[0].risk] || 0) : 0;
-                return maxRiskB - maxRiskA;
-              });
-
-              if (visibleItems.length === 0) {
-                const selectedLabel = availableCheckOptions.find(o => o.id === filterCheckType)?.label || filterCheckType;
-                return (
-                  <div className="text-[12px] text-text-muted text-center py-10">
-                    {filterCheckType === 'ALL'
-                      ? 'No findings to display.'
-                      : `No vulnerabilities found for ${selectedLabel}.`}
-                  </div>
-                );
-              }
-
-              return visibleItems.map(({ group, vulns, hasMatchingVulns }) => {
+            {visibleItems.length === 0 ? (
+              <div className="text-[12px] text-text-muted text-center py-10">
+                {hasActiveFilters
+                  ? 'No audit findings match the current search or filters.'
+                  : 'No findings to display.'}
+              </div>
+            ) : (
+              visibleItems.map(({ group, vulns, hasMatchingVulns }) => {
                 const isExpanded = expandedFindingIds.has(group.requestId);
 
                 return (
@@ -280,7 +376,7 @@ export function SecurityOutcomeUI({
                         hasMatchingVulns ? 'cursor-pointer hover:bg-surface-hover/50' : 'opacity-70'
                       } transition-colors`}
                     >
-                      <div className="flex items-center space-x-3 flex-1 min-w-0 mr-4">
+                      <div className="flex items-center space-x-2.5 flex-1 min-w-0 mr-4">
                         <div className="w-4 h-4 flex items-center justify-center text-text-muted shrink-0">
                           {hasMatchingVulns ? (
                             isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />
@@ -288,7 +384,7 @@ export function SecurityOutcomeUI({
                             <Check size={14} className="text-green-500" />
                           )}
                         </div>
-                        <span className={`font-bold text-[10px] w-12 text-left shrink-0 ${
+                        <span className={`font-bold text-[10px] w-[42px] text-left shrink-0 ${
                           group.requestMethod === 'GET' ? 'text-blue-400' :
                           group.requestMethod === 'POST' ? 'text-green-400' :
                           group.requestMethod === 'PUT' ? 'text-yellow-400' :
@@ -371,8 +467,8 @@ export function SecurityOutcomeUI({
                     )}
                   </div>
                 );
-              });
-            })()}
+              })
+            )}
           </div>
           
           {!isRunning && groupedFindings && !isLogsExpanded && (
@@ -387,7 +483,8 @@ export function SecurityOutcomeUI({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -341,7 +341,7 @@ export function RunnerView() {
                     <div className="flex items-center flex-1 min-w-0 mr-4">
                       <span className="text-text-secondary mr-2 shrink-0">Running:</span>
                       {progress.currentMethod && (
-                        <span className={`font-bold text-[10px] mr-1.5 w-12 text-left shrink-0 ${
+                        <span className={`font-bold text-[10px] mr-1 w-[42px] text-left shrink-0 ${
                           progress.currentMethod === 'GET' ? 'text-blue-400' :
                           progress.currentMethod === 'POST' ? 'text-green-400' :
                           progress.currentMethod === 'PUT' ? 'text-yellow-400' :
@@ -508,7 +508,7 @@ export function RunnerView() {
                         <div className="w-4 h-4 flex items-center justify-center text-text-muted shrink-0">
                           <span className="text-[10px]">{idx + 1}</span>
                         </div>
-                        <span className={`text-[10px] font-bold w-12 shrink-0 ${getMethodColor(req.method)}`}>
+                        <span className={`text-[10px] font-bold w-[42px] shrink-0 ${getMethodColor(req.method)}`}>
                           {req.method}
                         </span>
                         <div className="flex flex-col min-w-0 flex-1">
@@ -561,7 +561,7 @@ export function RunnerView() {
                         )}
                       </div>
                       
-                      <span className={`text-[10px] font-bold w-12 text-left shrink-0 ${getMethodColor(req.method)}`}>
+                      <span className={`text-[10px] font-bold w-[42px] text-left shrink-0 ${getMethodColor(req.method)}`}>
                         {req.method}
                       </span>
                       

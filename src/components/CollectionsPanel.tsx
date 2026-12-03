@@ -367,7 +367,7 @@ export function CollectionsPanel({ onImportClick, onAddEnvironmentClick, onExpor
                        className="px-3 py-2 border-b border-border-subtle last:border-0 cursor-pointer hover:bg-surface-hover flex flex-col"
                      >
                        <div className="flex items-center">
-                         <MethodIcon method={result.request.method} className="mr-1.5" />
+                         <MethodIcon method={result.request.method} className="mr-1" />
                          <span className="text-xs text-text-primary font-medium truncate flex-1">{result.request.name}</span>
                        </div>
                        <div className="text-[10px] text-text-muted mt-0.5 truncate flex items-center space-x-1">
@@ -503,7 +503,7 @@ export function CollectionsPanel({ onImportClick, onAddEnvironmentClick, onExpor
                           </div>
                           {['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].map(method => (
                             <div key={method} onClick={(e) => handleRunCollection(e, col, method)} className="flex items-center px-3 py-1.5 text-xs text-text-primary hover:bg-surface-hover cursor-pointer pl-6">
-                              <span className={`text-[9px] font-bold w-12 ${
+                              <span className={`text-[9px] font-bold w-[42px] ${
                                 method === 'GET' ? 'text-blue-400' :
                                 method === 'POST' ? 'text-green-400' :
                                 method === 'PUT' ? 'text-yellow-400' :

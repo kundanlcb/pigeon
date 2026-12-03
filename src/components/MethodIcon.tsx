@@ -10,7 +10,7 @@ interface MethodIconProps {
 export function MethodIcon({ method, className = '', tabular = true }: MethodIconProps) {
   const m = method.toUpperCase();
   const colorClass = getMethodColor(method);
-  const widthClass = tabular ? 'w-12' : 'w-auto';
+  const widthClass = tabular ? 'w-[42px]' : 'w-auto';
 
   return (
     <span 

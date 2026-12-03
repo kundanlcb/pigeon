@@ -4,6 +4,22 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.3': {
+    title: 'Audit Findings Search/Filters & Compact Method Badges',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Shield,
+        title: 'Audit Findings Search & Multi-Filters',
+        desc: 'Search security audit findings and filter by HTTP method, audit status/severity, and security mechanism.'
+      },
+      {
+        icon: Zap,
+        title: 'Compact HTTP Method Spacing',
+        desc: 'Tightened spacing between HTTP methods and request names across all tabs without clipping longer methods.'
+      }
+    ]
+  },
   '2.1.2': {
     title: 'Searchable Env Variable Dropdown for BOLA',
     date: 'December 2026',
@@ -113,7 +129,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.2';
+        const fallbackVersion = '2.1.3';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -128,7 +144,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.2'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.3'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

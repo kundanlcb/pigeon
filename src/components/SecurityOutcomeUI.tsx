@@ -79,6 +79,8 @@ export function SecurityOutcomeUI({
   const [filterMethod, setFilterMethod] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [logSearchQuery, setLogSearchQuery] = useState<string>('');
+  const [logLevelFilter, setLogLevelFilter] = useState<'ALL' | 'FAIL' | 'PASS' | 'SKIP' | 'INFO'>('ALL');
 
   const availableMethods = (() => {
     if (!groupedFindings) return [];
@@ -125,8 +127,59 @@ export function SecurityOutcomeUI({
             )}
           </div>
         </div>
+        <div className="bg-surface-bg/60 px-3 py-1.5 border-b border-border-strong flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center flex-1 min-w-[180px] bg-app-bg border border-border-strong rounded px-2.5 py-1 focus-within:border-accent">
+            <Search size={12} className="text-text-muted mr-2 shrink-0" />
+            <input
+              type="text"
+              value={logSearchQuery}
+              onChange={(e) => setLogSearchQuery(e.target.value)}
+              placeholder="Search live execution logs..."
+              className="w-full bg-transparent text-[11px] text-text-primary placeholder-text-muted outline-none"
+            />
+            {logSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setLogSearchQuery('')}
+                className="text-text-muted hover:text-text-primary ml-1"
+                title="Clear log search"
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center relative bg-app-bg border border-border-strong rounded px-2 py-1">
+            <Filter size={11} className="text-text-muted mr-1.5 shrink-0" />
+            <select
+              title="Filter execution logs"
+              className="bg-transparent text-[11px] font-medium text-text-secondary outline-none cursor-pointer hover:text-text-primary appearance-none pr-4"
+              value={logLevelFilter}
+              onChange={(e) => setLogLevelFilter(e.target.value as any)}
+            >
+              <option value="ALL" className="bg-panel-bg text-text-primary">All Logs</option>
+              <option value="FAIL" className="bg-panel-bg text-text-primary">Issues / Errors [!]</option>
+              <option value="PASS" className="bg-panel-bg text-text-primary">Passed [✓]</option>
+              <option value="SKIP" className="bg-panel-bg text-text-primary">Skipped [-]</option>
+              <option value="INFO" className="bg-panel-bg text-text-primary">Info [*]</option>
+            </select>
+            <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+          </div>
+        </div>
         <div ref={terminalRef} className="flex-1 overflow-y-auto custom-scrollbar p-4 font-mono text-[11px]">
-          {logs.map((log, i) => {
+          {logs
+            .filter((log) => {
+              const isSection = log.startsWith('__SECTION__');
+              if (logLevelFilter !== 'ALL' && !isSection) {
+                if (logLevelFilter === 'FAIL' && !log.includes('[!]') && !log.includes('Error')) return false;
+                if (logLevelFilter === 'PASS' && !log.includes('[✓]')) return false;
+                if (logLevelFilter === 'SKIP' && !log.includes('[-]')) return false;
+                if (logLevelFilter === 'INFO' && !log.includes('[*]')) return false;
+              }
+              const lq = logSearchQuery.trim().toLowerCase();
+              if (lq && !log.toLowerCase().includes(lq)) return false;
+              return true;
+            })
+            .map((log, i) => {
             if (log.startsWith('__SECTION__STARTING_AUDIT_FOR__')) {
               const title = log.replace('__SECTION__STARTING_AUDIT_FOR__', '');
               return (

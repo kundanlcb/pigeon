@@ -1,5 +1,6 @@
 import { load } from 'js-yaml';
-import type { Collection, CollectionFolder, RequestItem } from '../store';
+import type { Collection, CollectionFolder, Environment, RequestItem } from '../store';
+import { buildEnvironmentFromMap, collectMissingRequestVars } from './importEnv';
 
 function resolveRef(ref: string, spec: any) {
   if (!ref.startsWith('#/')) return {};
@@ -15,7 +16,12 @@ function resolveRef(ref: string, spec: any) {
   return current;
 }
 
-export function parseOpenAPI(content: string, filename: string): Collection {
+export interface ParsedOpenAPIResult {
+  collection: Collection;
+  environment: Environment | null;
+}
+
+export function parseOpenAPIWithEnv(content: string, filename: string): ParsedOpenAPIResult {
   let spec: any;
   try {
     spec = JSON.parse(content);
@@ -29,8 +35,26 @@ export function parseOpenAPI(content: string, filename: string): Collection {
 
   const collectionName = spec.info?.title || filename || "OpenAPI Import";
   const collectionId = `col-${crypto.randomUUID()}`;
-  const servers = spec.servers || [{ url: 'http://localhost' }];
-  const baseUrl = servers[0]?.url || 'http://localhost';
+
+  const varMap = new Map<string, { value: string; enabled: boolean }>();
+
+  let rawBaseUrl = 'http://localhost';
+  if (Array.isArray(spec.servers) && spec.servers[0]?.url) {
+    rawBaseUrl = String(spec.servers[0].url).replace(/\{([^}]+)\}/g, '{{$1}}');
+    const serverVars = spec.servers[0].variables;
+    if (serverVars && typeof serverVars === 'object') {
+      for (const [k, v] of Object.entries<any>(serverVars)) {
+        varMap.set(k, { value: String(v?.default ?? ''), enabled: true });
+      }
+    }
+  } else if (spec.host) {
+    const scheme = Array.isArray(spec.schemes) && spec.schemes[0] ? spec.schemes[0] : 'https';
+    const basePath = spec.basePath ? (String(spec.basePath).startsWith('/') ? spec.basePath : `/${spec.basePath}`) : '';
+    rawBaseUrl = `${scheme}://${spec.host}${basePath}`;
+  }
+
+  const normalizedBaseUrl = rawBaseUrl.endsWith('/') ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
+  varMap.set('baseUrl', { value: normalizedBaseUrl, enabled: true });
 
   const folders: CollectionFolder[] = [];
   const requests: RequestItem[] = [];
@@ -68,7 +92,8 @@ export function parseOpenAPI(content: string, filename: string): Collection {
           }
         }
 
-        let url = baseUrl + path;
+        const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+        let url = `{{baseUrl}}${normalizedPath}`;
         const headers: Record<string, string> = {};
         
         // Handle parameters
@@ -77,13 +102,18 @@ export function parseOpenAPI(content: string, filename: string): Collection {
         
         for (let param of params) {
           if (param.$ref) param = resolveRef(param.$ref, spec);
+          const paramDefault = param.schema?.default ?? param.example ?? param.schema?.example ?? '';
           if (param.in === 'query') {
-            queryParams.push(`${param.name}=${param.schema?.default || param.example || ''}`);
+            queryParams.push(`${param.name}=${paramDefault}`);
           } else if (param.in === 'header') {
-            headers[param.name] = param.schema?.default || param.example || '';
+            headers[param.name] = String(paramDefault);
           } else if (param.in === 'path') {
             // Replace path variables with {{var}} so pigeon handles them properly
             url = url.replace(`{${param.name}}`, `{{${param.name}}}`);
+            const existing = varMap.get(param.name);
+            if (!existing || (!existing.value && paramDefault !== '')) {
+              varMap.set(param.name, { value: String(paramDefault), enabled: true });
+            }
           }
         }
         
@@ -127,7 +157,7 @@ export function parseOpenAPI(content: string, filename: string): Collection {
     }
   }
 
-  return {
+  const collection: Collection = {
     id: collectionId,
     name: collectionName,
     isOpen: true,
@@ -135,4 +165,13 @@ export function parseOpenAPI(content: string, filename: string): Collection {
     folders,
     requests
   };
+
+  collectMissingRequestVars(requests, varMap);
+  const environment = varMap.size > 0 ? buildEnvironmentFromMap(collectionName, varMap) : null;
+
+  return { collection, environment };
+}
+
+export function parseOpenAPI(content: string, filename: string): Collection {
+  return parseOpenAPIWithEnv(content, filename).collection;
 }

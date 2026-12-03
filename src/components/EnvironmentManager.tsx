@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import type { EnvironmentVariable } from '../store';
 import { X, Plus, Trash2, Share, CheckCircle2, Edit3 } from 'lucide-react';
 import { downloadAsFile } from '../utils/file';
-import { parseBulkKeyValues } from '../utils/bulkParse';
+import { formatBulkJson, parseBulkInput } from '../utils/bulkParse';
 
 interface EnvironmentManagerProps {
   isOpen: boolean;
@@ -21,10 +21,12 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
   const [selectedEnvId, setSelectedEnvId] = useState<string | null>(environments[0]?.id || null);
   const [isBulk, setIsBulk] = useState(false);
   const [bulkText, setBulkText] = useState('');
+  const [isBulkJsonPending, setIsBulkJsonPending] = useState(false);
 
   React.useEffect(() => {
     setIsBulk(false);
     setBulkText('');
+    setIsBulkJsonPending(false);
   }, [selectedEnvId]);
 
   // If the selected env is deleted, select another one or null
@@ -73,11 +75,12 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
   const handleToggleBulk = () => {
     if (!selectedEnv) return;
     if (!isBulk) {
-      const text = selectedEnv.variables
-        .filter(v => v.key.trim() !== '')
-        .map(v => `${v.key}: ${v.value}`)
-        .join('\n');
-      setBulkText(text);
+      const record: Record<string, string> = {};
+      for (const v of selectedEnv.variables) {
+        if (v.key.trim() !== '') record[v.key.trim()] = v.value;
+      }
+      setBulkText(formatBulkJson(record));
+      setIsBulkJsonPending(false);
     }
     setIsBulk(prev => !prev);
   };
@@ -86,7 +89,10 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
     setBulkText(text);
     if (!selectedEnv) return;
 
-    const parsed = parseBulkKeyValues(text);
+    const { pairs: parsed, isPendingJson } = parseBulkInput(text);
+    setIsBulkJsonPending(isPendingJson);
+    if (isPendingJson) return;
+
     const existingByKey = new Map(
       selectedEnv.variables
         .filter(v => v.key.trim() !== '')
@@ -234,12 +240,16 @@ export function EnvironmentManager({ isOpen, onClose }: EnvironmentManagerProps)
                     <textarea
                       value={bulkText}
                       onChange={(e) => handleBulkVariablesChange(e.target.value)}
-                      placeholder={'BASE_URL: https://api.example.com\nAPI_KEY: my-secret\n\nOr paste JSON: {"BASE_URL": "https://api.example.com"}'}
+                      placeholder={'{\n  "BASE_URL": "https://api.example.com",\n  "API_KEY": "my-secret"\n}'}
                       className="w-full h-72 bg-surface-bg border border-border-strong rounded-lg p-3 font-mono text-sm text-text-primary outline-none focus:border-accent resize-y leading-relaxed"
                       spellCheck={false}
                     />
                     <div className="text-xs text-text-muted">
-                      Supports <span className="font-mono">key: value</span>, <span className="font-mono">KEY=VALUE</span>, or a JSON object.
+                      {isBulkJsonPending ? (
+                        <span className="text-yellow-400 font-mono">Waiting for valid JSON syntax...</span>
+                      ) : (
+                        <>Supports JSON object (<span className="font-mono">{`{"key": "value"}`}</span>), <span className="font-mono">key: value</span>, or <span className="font-mono">KEY=VALUE</span>.</>
+                      )}
                     </div>
                   </div>
                 ) : (

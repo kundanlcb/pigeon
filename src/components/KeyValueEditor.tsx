@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { HighlightedInput } from './HighlightedInput';
 import { Save, Trash2 } from 'lucide-react';
+import { formatBulkJson, parseBulkInput } from '../utils/bulkParse';
 
 interface KeyValue {
   key: string;
@@ -176,31 +177,51 @@ export function KeyValueEditor({
     onDisabledKeysChange(allSelected ? namedKeys : []);
   };
 
-  const handleBulkChange = (text: string) => {
-    const lines = text.split('\n');
-    const newPairs: KeyValue[] = lines.map(line => {
-      const idx = line.indexOf(':');
-      if (idx === -1) return { key: line.trim(), value: '' };
-      return { key: line.substring(0, idx).trim(), value: line.substring(idx + 1).trim() };
-    }).filter(p => p.key || p.value);
+  const [bulkDraft, setBulkDraft] = useState<string>(() => {
+    const record: Record<string, string> = {};
+    pairs.filter(p => p.key.trim()).forEach(p => {
+      record[p.key.trim()] = secretKeySet.has(p.key.trim().toLowerCase()) ? '' : p.value;
+    });
+    return formatBulkJson(record);
+  });
+  const [isBulkJsonPending, setIsBulkJsonPending] = useState(false);
 
+  useEffect(() => {
+    if (isBulk) {
+      const record: Record<string, string> = {};
+      pairs.filter(p => p.key.trim()).forEach(p => {
+        record[p.key.trim()] = secretKeySet.has(p.key.trim().toLowerCase()) ? '' : p.value;
+      });
+      setBulkDraft(formatBulkJson(record));
+      setIsBulkJsonPending(false);
+    }
+  }, [isBulk]);
+
+  const handleBulkChange = (text: string) => {
+    setBulkDraft(text);
+    const { pairs: parsed, isPendingJson } = parseBulkInput(text);
+    setIsBulkJsonPending(isPendingJson);
+    if (isPendingJson) return;
+
+    const newPairs: KeyValue[] = parsed.map(p => ({ key: p.key, value: p.value }));
     updateStore(newPairs);
   };
 
-  const bulkText = pairs.filter(p => p.key.trim()).map(p =>
-    `${p.key}: ${secretKeySet.has(p.key.trim().toLowerCase()) ? '' : p.value}`
-  ).join('\n');
-
   if (isBulk) {
     return (
-      <div className="flex flex-col h-full w-full relative">
+      <div className="flex flex-col h-full w-full relative p-2 space-y-1.5">
         <HighlightedInput autoExpand={true}
           isTextArea={true}
           className="flex-1 text-text-primary font-mono text-[13px] leading-relaxed"
-          value={bulkText}
+          value={bulkDraft}
           onChange={(e: any) => handleBulkChange(e.target.value)}
-          placeholder={"key: value\nkey2: value2"}
+          placeholder={'{\n  "key": "value",\n  "key2": "value2"\n}'}
         />
+        {isBulkJsonPending && (
+          <div className="text-[11px] text-yellow-400 font-mono">
+            Waiting for valid JSON syntax...
+          </div>
+        )}
       </div>
     );
   }

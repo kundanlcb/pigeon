@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, Trash2, Check } from 'lucide-react';
 import type { EnvironmentVariable } from '../store';
-import { parseBulkKeyValues } from '../utils/bulkParse';
+import { formatBulkJson, parseBulkInput } from '../utils/bulkParse';
 
 interface ScenarioRow {
   key: string;
@@ -33,11 +33,20 @@ export function BolaScenarioEditor({
   isBulk = false,
 }: BolaScenarioEditorProps) {
   const [rows, setRows] = useState<ScenarioRow[]>(() => buildRowsFromItems(items));
+  const [bulkDraft, setBulkDraft] = useState<string>(() => formatBulkJson(items || {}));
+  const [isBulkJsonPending, setIsBulkJsonPending] = useState(false);
   const [openRowIdx, setOpenRowIdx] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownRect, setDropdownRect] = useState<{ top: number; left: number; width: number } | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isBulk) {
+      setBulkDraft(formatBulkJson(items || {}));
+      setIsBulkJsonPending(false);
+    }
+  }, [isBulk]);
 
   useEffect(() => {
     const currentRecord: Record<string, string> = {};
@@ -48,6 +57,13 @@ export function BolaScenarioEditor({
       setRows(buildRowsFromItems(items));
     }
   }, [items]);
+
+  useEffect(() => {
+    if (isBulk) {
+      setBulkDraft(formatBulkJson(items || {}));
+      setIsBulkJsonPending(false);
+    }
+  }, [isBulk]);
 
   useEffect(() => {
     if (openRowIdx === null) return;
@@ -126,27 +142,32 @@ export function BolaScenarioEditor({
   };
 
   if (isBulk) {
-    const bulkText = rows
-      .filter(r => r.key.trim())
-      .map(r => `${r.key}: ${r.value}`)
-      .join('\n');
-
     return (
-      <div className="flex flex-col w-full">
+      <div className="flex flex-col w-full space-y-1.5">
         <textarea
-          value={bulkText}
+          value={bulkDraft}
           onChange={(e) => {
-            const parsed = parseBulkKeyValues(e.target.value);
-            const record: Record<string, string> = {};
-            for (const p of parsed) {
-              if (p.key.trim()) record[p.key.trim()] = p.value;
+            const text = e.target.value;
+            setBulkDraft(text);
+            const { pairs, isPendingJson } = parseBulkInput(text);
+            setIsBulkJsonPending(isPendingJson);
+            if (!isPendingJson) {
+              const record: Record<string, string> = {};
+              for (const p of pairs) {
+                if (p.key.trim()) record[p.key.trim()] = p.value;
+              }
+              onChange(record);
             }
-            onChange(record);
           }}
-          placeholder={'clientId: 99999\nloanId: 88888'}
+          placeholder={'{\n  "clientId": "99999",\n  "loanId": "88888"\n}'}
           className="w-full h-36 bg-surface-bg border border-border-strong rounded p-2.5 font-mono text-[12px] text-text-primary outline-none focus:border-accent resize-y leading-relaxed"
           spellCheck={false}
         />
+        {isBulkJsonPending && (
+          <div className="text-[11px] text-yellow-400 font-mono">
+            Waiting for valid JSON syntax...
+          </div>
+        )}
       </div>
     );
   }

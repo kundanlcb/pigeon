@@ -17,6 +17,33 @@ function normalizeJsonObject(obj: Record<string, unknown>): ParsedKeyValue[] {
   return result;
 }
 
+export function formatBulkJson(record: Record<string, string>): string {
+  return JSON.stringify(record || {}, null, 2);
+}
+
+/**
+ * Parses bulk text in JSON object `{ "key": "value" }`, `key: value`, or `KEY=VALUE` format.
+ * Returns `{ pairs, isPendingJson }` where `isPendingJson` is true if the user is typing
+ * a JSON object that isn't valid JSON yet.
+ */
+export function parseBulkInput(text: string): { pairs: ParsedKeyValue[]; isPendingJson: boolean } {
+  const trimmed = text.trim();
+  if (!trimmed) return { pairs: [], isPendingJson: false };
+
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { pairs: normalizeJsonObject(parsed as Record<string, unknown>), isPendingJson: false };
+      }
+      return { pairs: [], isPendingJson: true };
+    } catch {
+      return { pairs: [], isPendingJson: true };
+    }
+  }
+
+  return { pairs: parseBulkKeyValues(text), isPendingJson: false };
+}
 /**
  * Parses bulk text in `key: value`, `KEY=VALUE`, or JSON object `{ "key": "value" }` format.
  */

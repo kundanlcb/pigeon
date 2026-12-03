@@ -5,7 +5,7 @@ import { Trash2, Share, Check, Eye, EyeOff, Edit3 } from 'lucide-react';
 import { downloadAsFile } from '../utils/file';
 import { getSecret, setSecret, deleteSecret } from '../utils/secrets';
 import { serializePortableEnvironment } from '../utils/collectionFormat';
-import { parseBulkKeyValues } from '../utils/bulkParse';
+import { formatBulkJson, parseBulkInput } from '../utils/bulkParse';
 import { useState, useEffect } from 'react';
 
 interface EnvironmentEditorProps {
@@ -25,10 +25,12 @@ export function EnvironmentEditor({ environmentId }: EnvironmentEditorProps) {
   const [focusedValueId, setFocusedValueId] = useState<string | null>(null);
   const [isBulk, setIsBulk] = useState(false);
   const [bulkText, setBulkText] = useState('');
+  const [isBulkJsonPending, setIsBulkJsonPending] = useState(false);
 
   useEffect(() => {
     setIsBulk(false);
     setBulkText('');
+    setIsBulkJsonPending(false);
   }, [environmentId]);
 
   const handleResizeStart = (e: React.MouseEvent) => {
@@ -68,18 +70,22 @@ export function EnvironmentEditor({ environmentId }: EnvironmentEditorProps) {
 
   const handleToggleBulk = () => {
     if (!isBulk) {
-      const text = selectedEnv.variables
-        .filter(v => !v.secret && v.key.trim() !== '')
-        .map(v => `${v.key}: ${v.value}`)
-        .join('\n');
-      setBulkText(text);
+      const record: Record<string, string> = {};
+      for (const v of selectedEnv.variables) {
+        if (!v.secret && v.key.trim() !== '') record[v.key.trim()] = v.value;
+      }
+      setBulkText(formatBulkJson(record));
+      setIsBulkJsonPending(false);
     }
     setIsBulk(prev => !prev);
   };
 
   const handleBulkVariablesChange = (text: string) => {
     setBulkText(text);
-    const parsed = parseBulkKeyValues(text);
+    const { pairs: parsed, isPendingJson } = parseBulkInput(text);
+    setIsBulkJsonPending(isPendingJson);
+    if (isPendingJson) return;
+
     const existingNonSecret = new Map(
       selectedEnv.variables
         .filter(v => !v.secret && v.key.trim() !== '')
@@ -345,12 +351,16 @@ export function EnvironmentEditor({ environmentId }: EnvironmentEditorProps) {
               <textarea
                 value={bulkText}
                 onChange={(e) => handleBulkVariablesChange(e.target.value)}
-                placeholder={'BASE_URL: https://api.example.com\nCLIENT_ID: 12345\n\nOr paste JSON: {"BASE_URL": "https://api.example.com"}'}
+                placeholder={'{\n  "BASE_URL": "https://api.example.com",\n  "CLIENT_ID": "12345"\n}'}
                 className="w-full h-80 bg-surface-bg border border-border-strong rounded-lg p-3 font-mono text-sm text-text-primary outline-none focus:border-accent resize-y leading-relaxed"
                 spellCheck={false}
               />
               <div className="text-xs text-text-muted">
-                Supports <span className="font-mono">key: value</span>, <span className="font-mono">KEY=VALUE</span>, or a JSON object.
+                {isBulkJsonPending ? (
+                  <span className="text-yellow-400 font-mono">Waiting for valid JSON syntax...</span>
+                ) : (
+                  <>Supports JSON object (<span className="font-mono">{`{"key": "value"}`}</span>), <span className="font-mono">key: value</span>, or <span className="font-mono">KEY=VALUE</span>.</>
+                )}
               </div>
             </div>
           ) : (

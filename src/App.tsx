@@ -22,7 +22,8 @@ import { getMethodColor } from "./utils/styles";
 
 import { downloadAsFile, openFilesAndRead, openFilesWithNames } from "./utils/file";
 import { parsePostmanCollection, parsePostmanEnvironment } from "./utils/postman";
-import { parseOpenAPI } from "./utils/openapi";
+import { parseOpenAPIWithEnv } from "./utils/openapi";
+import { extractEnvironmentFromCollection } from "./utils/importEnv";
 import { secureImportedEnvironment } from './utils/authSecrets';
 
 import { formatPigeonError } from "./utils/errors";
@@ -344,6 +345,7 @@ export default function App() {
                 try {
                   const jsons = await openFilesAndRead('.json');
                   let successCount = 0;
+                  let envCount = 0;
                   for (const json of jsons) {
                     const parsed = JSON.parse(json);
                     let col: any = null;
@@ -355,11 +357,24 @@ export default function App() {
                     if (col) {
                       const securedCollection = await secureImportedCollection(col);
                       useStore.getState().importCollection(securedCollection);
+                      const autoEnv = extractEnvironmentFromCollection(parsed, securedCollection);
+                      if (autoEnv && autoEnv.variables.length > 0) {
+                        const securedEnv = await secureImportedEnvironment(autoEnv);
+                        useStore.getState().importEnvironment(securedEnv);
+                        if (!useStore.getState().activeEnvironmentId) {
+                          useStore.getState().setActiveEnvironment(securedEnv.id);
+                        }
+                        envCount++;
+                      }
                       successCount++;
                     }
                   }
-                  if (successCount > 0) useStore.getState().showToast(`Successfully imported ${successCount} collection(s)`, 'success');
-                  else useStore.getState().showToast('Invalid collection format(s)', 'error');
+                  if (successCount > 0) {
+                    const envMsg = envCount > 0 ? ` and ${envCount} environment(s)` : '';
+                    useStore.getState().showToast(`Successfully imported ${successCount} collection(s)${envMsg}`, 'success');
+                  } else {
+                    useStore.getState().showToast('Invalid collection format(s)', 'error');
+                  }
                 } catch (err: any) {
                   if (err.message !== 'No file selected') useStore.getState().showToast(err.message || 'Failed to parse JSON', 'error');
                 }
@@ -401,12 +416,21 @@ export default function App() {
                 try {
                   const files = await openFilesWithNames('.json,.yaml,.yml');
                   let successCount = 0;
+                  let envCount = 0;
                   for (const { name, content } of files) {
                     try {
-                      const col = parseOpenAPI(content, name);
+                      const { collection: col, environment: autoEnv } = parseOpenAPIWithEnv(content, name);
                       if (col) {
                         const securedCollection = await secureImportedCollection(col);
                         useStore.getState().importCollection(securedCollection);
+                        if (autoEnv && autoEnv.variables.length > 0) {
+                          const securedEnv = await secureImportedEnvironment(autoEnv);
+                          useStore.getState().importEnvironment(securedEnv);
+                          if (!useStore.getState().activeEnvironmentId) {
+                            useStore.getState().setActiveEnvironment(securedEnv.id);
+                          }
+                          envCount++;
+                        }
                         successCount++;
                       }
                     } catch (e: any) {
@@ -414,7 +438,8 @@ export default function App() {
                     }
                   }
                   if (successCount > 0) {
-                    useStore.getState().showToast(`Successfully imported ${successCount} OpenAPI spec(s)`, 'success');
+                    const envMsg = envCount > 0 ? ` and ${envCount} environment(s)` : '';
+                    useStore.getState().showToast(`Successfully imported ${successCount} OpenAPI spec(s)${envMsg}`, 'success');
                   } else {
                     useStore.getState().showToast('Invalid OpenAPI format(s) or no valid files', 'error');
                   }

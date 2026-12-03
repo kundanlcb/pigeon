@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { HighlightedInput } from './HighlightedInput';
 import { type KeyValPair } from '../store';
 import { Trash2 } from 'lucide-react';
+import { formatBulkJson, parseBulkInput } from '../utils/bulkParse';
 
 interface KeyValPairEditorProps {
   items: KeyValPair[];
@@ -123,29 +124,52 @@ export function KeyValPairEditor({
     updateStore(newPairs);
   };
 
+  const [bulkDraft, setBulkDraft] = useState<string>(() => {
+    const record: Record<string, string> = {};
+    pairs.filter(p => p.key.trim()).forEach(p => { record[p.key.trim()] = p.value; });
+    return formatBulkJson(record);
+  });
+  const [isBulkJsonPending, setIsBulkJsonPending] = useState(false);
+
+  useEffect(() => {
+    if (isBulk) {
+      const record: Record<string, string> = {};
+      pairs.filter(p => p.key.trim()).forEach(p => { record[p.key.trim()] = p.value; });
+      setBulkDraft(formatBulkJson(record));
+      setIsBulkJsonPending(false);
+    }
+  }, [isBulk]);
+
   const handleBulkChange = (text: string) => {
-    const lines = text.split('\n');
-    const newPairs: KeyValPair[] = lines.map(line => {
-      const idx = line.indexOf(':');
-      if (idx === -1) return { id: crypto.randomUUID(), key: line.trim(), value: '', enabled: true };
-      return { id: crypto.randomUUID(), key: line.substring(0, idx).trim(), value: line.substring(idx + 1).trim(), enabled: true };
-    }).filter(p => p.key || p.value);
-    
+    setBulkDraft(text);
+    const { pairs: parsed, isPendingJson } = parseBulkInput(text);
+    setIsBulkJsonPending(isPendingJson);
+    if (isPendingJson) return;
+
+    const newPairs: KeyValPair[] = parsed.map(p => ({
+      id: crypto.randomUUID(),
+      key: p.key,
+      value: p.value,
+      enabled: true,
+    }));
     updateStore(newPairs);
   };
 
-  const bulkText = pairs.filter(p => p.key.trim()).map(p => `${p.key}: ${p.value}`).join('\n');
-
   if (isBulk) {
     return (
-      <div className="flex flex-col h-full w-full relative p-2">
+      <div className="flex flex-col h-full w-full relative p-2 space-y-1.5">
         <HighlightedInput autoExpand={true} 
           isTextArea={true}
           className="flex-1 text-text-primary font-mono text-[13px] leading-relaxed"
-          value={bulkText}
+          value={bulkDraft}
           onChange={(e: any) => handleBulkChange(e.target.value)}
-          placeholder={"key: value\nkey2: value2"}
+          placeholder={'{\n  "key": "value",\n  "key2": "value2"\n}'}
         />
+        {isBulkJsonPending && (
+          <div className="text-[11px] text-yellow-400 font-mono">
+            Waiting for valid JSON syntax...
+          </div>
+        )}
       </div>
     );
   }

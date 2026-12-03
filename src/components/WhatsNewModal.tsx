@@ -4,6 +4,27 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.4': {
+    title: 'Auto-Env on Import, JSON Bulk Edit & Live Log Filters',
+    date: 'December 2026',
+    features: [
+      {
+        icon: KeyRound,
+        title: 'Auto-Environment on Collection & OpenAPI Import',
+        desc: 'Automatically creates a default environment with baseUrl, server/path variables, and collection variables on import.'
+      },
+      {
+        icon: Copy,
+        title: 'JSON Format Across All Bulk Editors',
+        desc: 'All Bulk Edit views (Params, Headers, Environments, BOLA Scenarios) now format and accept comma-separated JSON.'
+      },
+      {
+        icon: Shield,
+        title: 'Live Execution Log Search & Filtering',
+        desc: 'Search and filter live security audit logs by severity/status while an audit is in progress.'
+      }
+    ]
+  },
   '2.1.3': {
     title: 'Audit Findings Search/Filters & Compact Method Badges',
     date: 'December 2026',
@@ -129,7 +150,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.3';
+        const fallbackVersion = '2.1.4';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -144,7 +165,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.3'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.4'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

@@ -6,7 +6,7 @@ import { runSecurityAudit, type SecurityAuditConfig } from '../utils/security/en
 import { buildBolaMutationCasesFromScenarios, resolveBodyEnvVariables, type BolaScenario } from '../utils/security/mutation';
 import { parseJsonScenarios } from '../utils/bulkParse';
 import { resolveEnvVariables } from '../utils/env';
-import { KeyValueEditor } from './KeyValueEditor';
+import { BolaScenarioEditor } from './BolaScenarioEditor';
 import { EnvironmentSelector } from './EnvironmentSelector';
 import { DangerConfirmationModal } from './DangerConfirmationModal';
 
@@ -587,17 +587,15 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
                         </div>
                       </div>
                     ) : (
-                      <div className={isBolaBulk ? 'p-3 min-h-[160px] bg-app-bg' : 'bg-app-bg'}>
-                        <KeyValueEditor
+                      <div className={isBolaBulk ? 'p-3 bg-app-bg' : 'bg-app-bg'}>
+                        <BolaScenarioEditor
                           key={activeScenario.id}
                           items={activeScenario.variables}
                           onChange={(variables) => updateActiveScenario({ variables })}
                           disabledKeys={activeScenario.disabledKeys}
                           onDisabledKeysChange={(disabledKeys) => updateActiveScenario({ disabledKeys })}
-                          keySuggestions={enabledEnvVars.map(v => v.key)}
+                          envVariables={enabledEnvVars}
                           isBulk={isBolaBulk}
-                          placeholderKey="Env Variable"
-                          placeholderValue="Mutated Value"
                         />
                       </div>
                     )}

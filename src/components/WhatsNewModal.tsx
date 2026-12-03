@@ -4,6 +4,17 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.2': {
+    title: 'Searchable Env Variable Dropdown for BOLA',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Shield,
+        title: 'Searchable Env Variable Dropdown',
+        desc: 'Select environment variables from a searchable dropdown in each BOLA test scenario tab.'
+      }
+    ]
+  },
   '2.1.1': {
     title: 'BOLA Scenario Tabs, Paste JSON & Env Bulk Edit',
     date: 'December 2026',
@@ -102,7 +113,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.1';
+        const fallbackVersion = '2.1.2';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -117,7 +128,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.1'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.2'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

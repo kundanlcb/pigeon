@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, X, MoreHorizontal, Folder } from 'lucide-react';
 import { useStore } from '../store';
@@ -27,6 +27,18 @@ export function RequestTabs() {
   const environments = useStore(state => state.environments);
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (!activeRequestId) return;
+    const rafId = requestAnimationFrame(() => {
+      const el = tabRefs.current[activeRequestId];
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeRequestId, openRequestIds]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -102,6 +114,10 @@ export function RequestTabs() {
         return (
           <div 
             key={id}
+            ref={(el) => {
+              if (el) tabRefs.current[id] = el;
+              else delete tabRefs.current[id];
+            }}
             onClick={() => setActiveRequest(id)}
             onContextMenu={(e) => handleOpenContextMenu(e, id)}
             onAuxClick={(e) => {

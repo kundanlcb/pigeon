@@ -4,6 +4,17 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.7': {
+    title: 'Auto-Scroll Active Request Tab',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Zap,
+        title: 'Keep Active Tab Visible on Overflow',
+        desc: 'Automatically scrolls the request tab bar horizontally to keep newly opened or selected tabs visible when tabs overflow.'
+      }
+    ]
+  },
   '2.1.6': {
     title: 'Persistent BOLA Scenarios & Values',
     date: 'December 2026',
@@ -172,7 +183,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.6';
+        const fallbackVersion = '2.1.7';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -187,7 +198,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.6'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.7'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

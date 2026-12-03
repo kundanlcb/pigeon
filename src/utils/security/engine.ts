@@ -295,9 +295,31 @@ export async function runSecurityAudit(
         description: 'The server accepted an injected payload containing restricted privilege flags (e.g. is_admin: true).',
         risk: 'HIGH',
         remediation: 'Use strict schema validation (e.g., Zod or Joi) to explicitly reject unknown or protected properties.',
-        payloadSent: JSON.stringify(maliciousBody, null, 2), requestHeaders: resolvedBase.headers, requestBody: resolvedBase.body, responseHeaders: baselineRes.headers, responseBody: baselineRes.body, statusCode: baselineRes.status, responseTime: baselineRes.duration});
+        payloadSent: JSON.stringify(maliciousBody, null, 2),
+        requestHeaders: resolvedBase.headers,
+        requestBody: JSON.stringify(maliciousBody, null, 2),
+        responseHeaders: massRes.headers,
+        responseBody: massRes.body,
+        statusCode: massRes.status,
+        responseTime: massRes.duration
+      });
     } else {
       onProgress(`[✓] Mass Assignment test passed: Server rejected injected flags [${massRes.status}]`);
+      findings.push({
+        id: 'mass-pass',
+        category: 'MASS_ASSIGNMENT',
+        title: 'Mass Assignment Check',
+        description: `Server rejected injected privilege flags with status ${massRes.status}.`,
+        risk: 'PASS',
+        remediation: '',
+        payloadSent: JSON.stringify(maliciousBody, null, 2),
+        requestHeaders: resolvedBase.headers,
+        requestBody: JSON.stringify(maliciousBody, null, 2),
+        responseHeaders: massRes.headers,
+        responseBody: massRes.body,
+        statusCode: massRes.status,
+        responseTime: massRes.duration
+      });
     }
   } else if (!config.testMassAssignment) {
     onProgress('[-] Skipping Mass Assignment test (Disabled).');
@@ -325,9 +347,31 @@ export async function runSecurityAudit(
           description: `The endpoint unexpectedly allowed a ${verb} request.`,
           risk: 'HIGH',
           remediation: `Ensure routing strictly denies ${verb} methods for this path unless explicitly authorized.`,
-          payloadSent: `Method: ${verb}`, requestHeaders: resolvedBase.headers, requestBody: resolvedBase.body, responseHeaders: baselineRes.headers, responseBody: baselineRes.body, statusCode: baselineRes.status, responseTime: baselineRes.duration});
+          payloadSent: `Method: ${verb}`,
+          requestHeaders: resolvedBase.headers,
+          requestBody: resolvedBase.body,
+          responseHeaders: verbRes.headers,
+          responseBody: verbRes.body,
+          statusCode: verbRes.status,
+          responseTime: verbRes.duration
+        });
       } else {
         onProgress(`    [✓] Server correctly rejected ${verb} [${verbRes.status}]`);
+        findings.push({
+          id: `verb-pass-${verb}`,
+          category: 'VERB_TAMPERING',
+          title: `Verb Tampering Check (${verb})`,
+          description: `Server correctly rejected ${verb} request with status ${verbRes.status}.`,
+          risk: 'PASS',
+          remediation: '',
+          payloadSent: `Method: ${verb}`,
+          requestHeaders: resolvedBase.headers,
+          requestBody: resolvedBase.body,
+          responseHeaders: verbRes.headers,
+          responseBody: verbRes.body,
+          statusCode: verbRes.status,
+          responseTime: verbRes.duration
+        });
       }
     }
     if (verbFailures === 0) {
@@ -351,32 +395,56 @@ export async function runSecurityAudit(
     if (resolvedBase.method !== 'GET') {
       let fuzzerCrashes = 0;
       let executed = 0;
-      await Promise.all(fuzzedBodies.map(async (fuzzBody) => {
+      const fuzzResults = await Promise.all(fuzzedBodies.map(async (fuzzBody, idx) => {
         checkAbort();
         const res = await sendAuditRequest(resolvedBase.url, resolvedBase.method, resolvedBase.headers, fuzzBody, abortSignal);
         executed++;
         onProgress(`    [*] Fuzz payload ${executed}/${fuzzedBodies.length} completed [${res.status}].`);
         if (res.status >= 500) fuzzerCrashes++;
+        return { idx, fuzzBody, res };
       }));
-      
+
+      for (const { idx, fuzzBody, res } of fuzzResults) {
+        const payloadPreview = JSON.stringify(fuzzBody);
+        if (res.status >= 500) {
+          findings.push({
+            id: `fuzz-${idx + 1}`,
+            category: 'FUZZING',
+            title: `Server Instability Detected (Fuzz #${idx + 1})`,
+            description: `The server returned a ${res.status} error when presented with malformed edge-case payload.`,
+            risk: 'MEDIUM',
+            remediation: 'Implement robust global error handling to prevent 500 crashes and avoid leaking stack traces.',
+            payloadSent: payloadPreview,
+            requestHeaders: resolvedBase.headers,
+            requestBody: fuzzBody ? JSON.stringify(fuzzBody, null, 2) : undefined,
+            responseHeaders: res.headers,
+            responseBody: res.body,
+            statusCode: res.status,
+            responseTime: res.duration
+          });
+        } else {
+          findings.push({
+            id: `fuzz-pass-${idx + 1}`,
+            category: 'FUZZING',
+            title: `Fuzzing Check (Payload #${idx + 1})`,
+            description: `Server handled edge-case payload without crashing (status ${res.status}).`,
+            risk: 'PASS',
+            remediation: '',
+            payloadSent: payloadPreview,
+            requestHeaders: resolvedBase.headers,
+            requestBody: fuzzBody ? JSON.stringify(fuzzBody, null, 2) : undefined,
+            responseHeaders: res.headers,
+            responseBody: res.body,
+            statusCode: res.status,
+            responseTime: res.duration
+          });
+        }
+      }
+
       if (fuzzerCrashes > 0) {
         onProgress(`[!] Fuzzer test failed: Server crashed ${fuzzerCrashes} time(s).`);
-        findings.push({
-          id: 'fuzz-1',
-          category: 'FUZZING',
-          title: 'Server Instability Detected',
-          description: `The server crashed (${fuzzerCrashes} times) and returned a 500 Error when presented with malformed edge-case payloads.`,
-          risk: 'MEDIUM',
-          remediation: 'Implement robust global error handling to prevent 500 crashes and avoid leaking stack traces.', requestHeaders: resolvedBase.headers, requestBody: resolvedBase.body, responseHeaders: baselineRes.headers, responseBody: baselineRes.body, statusCode: baselineRes.status, responseTime: baselineRes.duration});
       } else {
         onProgress(`[✓] Fuzzer test passed: No crashes detected.`);
-        findings.push({
-          id: 'fuzz-pass',
-          category: 'FUZZING',
-          title: 'Fuzzing Check',
-          description: 'Server gracefully handled all malformed edge-case payloads without crashing.',
-          risk: 'PASS',
-          remediation: '', requestHeaders: resolvedBase.headers, requestBody: resolvedBase.body, responseHeaders: baselineRes.headers, responseBody: baselineRes.body, statusCode: baselineRes.status, responseTime: baselineRes.duration});
       }
     } else {
       onProgress('[-] Skipping Fuzzer test (Not applicable to GET requests).');

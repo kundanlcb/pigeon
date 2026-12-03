@@ -217,12 +217,14 @@ export function SecurityOutcomeUI({
 
       {/* Findings List (Row by Row, grouped by Request) */}
       {(groupedFindings && (!isLogsExpanded || isRunning)) && (() => {
-        const riskWeights: Record<string, number> = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+        const riskWeights: Record<string, number> = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1, PASS: 0 };
         const q = searchQuery.trim().toLowerCase();
 
-        const matchesFinding = (f: AuditFinding, groupMatchesSearch: boolean) => {
-          if (f.risk === 'PASS') return false;
+        const matchesBaseFilters = (f: AuditFinding, groupMatchesSearch: boolean, includePass: boolean) => {
+          if (!includePass && f.risk === 'PASS') return false;
           if (filterCheckType !== 'ALL' && f.category !== filterCheckType) return false;
+          if (filterStatus === 'PASSED' && f.risk !== 'PASS') return false;
+          if (filterStatus === 'ISSUES' && f.risk === 'PASS') return false;
           if (['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(filterStatus) && f.risk !== filterStatus) return false;
           if (q && !groupMatchesSearch) {
             const hay = `${f.title} ${f.description} ${f.payloadSent || ''}`.toLowerCase();
@@ -237,7 +239,11 @@ export function SecurityOutcomeUI({
             const groupSearchHay = `${group.requestName} ${group.requestUrl || ''} ${group.requestMethod}`.toLowerCase();
             const groupMatchesSearch = !q || groupSearchHay.includes(q);
             const vulns = group.findings
-              .filter(f => matchesFinding(f, groupMatchesSearch))
+              .filter(f => matchesBaseFilters(f, groupMatchesSearch, false))
+              .sort((a, b) => (riskWeights[b.risk] || 0) - (riskWeights[a.risk] || 0));
+
+            const allFindings = group.findings
+              .filter(f => matchesBaseFilters(f, groupMatchesSearch, true))
               .sort((a, b) => (riskWeights[b.risk] || 0) - (riskWeights[a.risk] || 0));
 
             const hasAnyMatchingFindingText = group.findings.some(f => {
@@ -250,6 +256,7 @@ export function SecurityOutcomeUI({
             return {
               group,
               vulns,
+              allFindings,
               hasMatchingVulns: vulns.length > 0,
               hasAnyMatchingFindingText,
             };
@@ -261,10 +268,10 @@ export function SecurityOutcomeUI({
             return item.hasMatchingVulns;
           }
           if (filterStatus === 'PASSED') {
-            return !item.hasMatchingVulns;
+            return !item.hasMatchingVulns && item.allFindings.length > 0;
           }
           if (filterCheckType !== 'ALL') {
-            return item.hasMatchingVulns;
+            return item.allFindings.length > 0;
           }
           return true;
         }).sort((a, b) => {
@@ -417,21 +424,22 @@ export function SecurityOutcomeUI({
                   : 'No findings to display.'}
               </div>
             ) : (
-              visibleItems.map(({ group, vulns, hasMatchingVulns }) => {
+              visibleItems.map(({ group, vulns, allFindings, hasMatchingVulns }) => {
                 const isExpanded = expandedFindingIds.has(group.requestId);
+                const canExpand = allFindings.length > 0;
 
                 return (
                   <div key={group.requestId} className="flex flex-col border-b border-border-subtle last:border-b-0">
                     {/* Request Row Header */}
                     <div 
-                      onClick={() => hasMatchingVulns && toggleFindingExpand(group.requestId)}
+                      onClick={() => canExpand && toggleFindingExpand(group.requestId)}
                       className={`flex items-center justify-between p-3 rounded-md text-[13px] ${
-                        hasMatchingVulns ? 'cursor-pointer hover:bg-surface-hover/50' : 'opacity-70'
+                        canExpand ? 'cursor-pointer hover:bg-surface-hover/50' : 'opacity-70'
                       } transition-colors`}
                     >
                       <div className="flex items-center space-x-2.5 flex-1 min-w-0 mr-4">
                         <div className="w-4 h-4 flex items-center justify-center text-text-muted shrink-0">
-                          {hasMatchingVulns ? (
+                          {canExpand ? (
                             isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />
                           ) : (
                             <Check size={14} className="text-green-500" />
@@ -444,7 +452,7 @@ export function SecurityOutcomeUI({
                           group.requestMethod === 'DELETE' ? 'text-red-400' : 'text-purple-400'
                         }`}>{group.requestMethod}</span>
                         <div className="flex flex-col min-w-0 flex-1">
-                          <span className={`font-medium truncate ${hasMatchingVulns ? 'text-text-primary' : 'text-text-muted'}`}>{group.requestName}</span>
+                          <span className={`font-medium truncate ${hasMatchingVulns ? 'text-text-primary' : 'text-text-secondary'}`}>{group.requestName}</span>
                           {group.requestUrl && (
                             <span className="text-[10px] text-text-muted truncate font-mono mt-0.5">
                               {getRoute(group.requestUrl)}
@@ -459,20 +467,35 @@ export function SecurityOutcomeUI({
                             {vulns.length} {vulns.length === 1 ? 'Issue' : 'Issues'}
                           </span>
                         ) : (
-                          <span className="text-[11px] font-medium text-green-500">Passed</span>
+                          <span className="text-[11px] font-medium text-green-500 flex items-center">
+                            <Check size={12} className="mr-1" />
+                            Passed
+                          </span>
+                        )}
+                        {allFindings.length > 0 && (
+                          <span className="text-[10px] font-mono text-text-muted">
+                            ({allFindings.length} {allFindings.length === 1 ? 'check' : 'checks'})
+                          </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Collapsed Details Rows */}
-                    {isExpanded && hasMatchingVulns && (
+                    {/* Collapsed Details Rows (All Scenarios & Checks) */}
+                    {isExpanded && canExpand && (
                       <div className="pl-12 py-2 space-y-4 bg-surface-bg/30 rounded-b-md">
-                        {vulns.map((vuln, i) => (
-                          <div key={i} className="py-2 border-b border-border-subtle last:border-0 pr-4">
-                            <div className="flex items-center space-x-3 mb-1">
+                        {allFindings.map((vuln, i) => {
+                          const effectiveMethod =
+                            vuln.category === 'VERB_TAMPERING' && vuln.payloadSent?.startsWith('Method: ')
+                              ? vuln.payloadSent.replace('Method: ', '').trim()
+                              : group.requestMethod;
+                          return (
+                          <div key={vuln.id || i} className="py-2 border-b border-border-subtle last:border-0 pr-4">
+                            <div className="flex items-center flex-wrap gap-2 mb-1">
                               <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+                                vuln.risk === 'PASS' ? 'bg-green-500/10 text-green-400' :
                                 vuln.risk === 'CRITICAL' ? 'bg-red-500/10 text-red-500' :
                                 vuln.risk === 'HIGH' ? 'bg-orange-500/10 text-orange-500' :
+                                vuln.risk === 'LOW' ? 'bg-blue-500/10 text-blue-400' :
                                 'bg-yellow-500/10 text-yellow-500'
                               }`}>
                                 {vuln.risk}
@@ -481,6 +504,11 @@ export function SecurityOutcomeUI({
                               <span className="text-[10px] text-text-muted font-mono bg-surface-hover px-1.5 py-0.5 rounded">
                                 {CATEGORY_LABEL_MAP[vuln.category] || vuln.category}
                               </span>
+                              {typeof vuln.statusCode === 'number' && vuln.statusCode > 0 && (
+                                <span className="text-[10px] font-mono text-text-muted ml-auto">
+                                  HTTP {vuln.statusCode}{typeof vuln.responseTime === 'number' ? ` • ${vuln.responseTime}ms` : ''}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[12px] text-text-secondary leading-relaxed pl-[1px] mt-2 mb-3">
                               {vuln.description}
@@ -500,10 +528,10 @@ export function SecurityOutcomeUI({
                               </div>
                             )}
                             
-                            {(vuln.requestHeaders || vuln.requestBody || vuln.responseHeaders || vuln.responseBody) && (
+                            {(vuln.requestHeaders || vuln.requestBody || vuln.responseHeaders || vuln.responseBody || typeof vuln.statusCode === 'number') && (
                               <div className="mt-4 pt-3 border-t border-border-subtle/50">
                                 <RequestResponseDetails 
-                                  method={group.requestMethod}
+                                  method={effectiveMethod}
                                   url={group.requestUrl}
                                   requestHeaders={vuln.requestHeaders}
                                   requestBody={vuln.requestBody}
@@ -515,7 +543,7 @@ export function SecurityOutcomeUI({
                               </div>
                             )}
                           </div>
-                        ))}
+                        );})}
                       </div>
                     )}
                   </div>

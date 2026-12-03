@@ -24,6 +24,10 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
   const securityHistory = useStore(state => state.securityHistory);
   const addSecurityScan = useStore(state => state.addSecurityScan);
   const setActiveSecurityScanId = useStore(state => state.setActiveSecurityScanId);
+  const bolaScenarios = useStore(state => state.bolaScenarios);
+  const activeScenarioId = useStore(state => state.activeBolaScenarioId);
+  const setBolaScenarios = useStore(state => state.setBolaScenarios);
+  const setActiveScenarioId = useStore(state => state.setActiveBolaScenarioId);
 
   const allValidRequestIds = new Set(collections.flatMap(c => c.requests.map(r => r.id)));
   const validSelectedIds = selectedRequestIds.filter(id => allValidRequestIds.has(id));
@@ -39,10 +43,6 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
     attackerAuthHeader: ''
   });
 
-  const [bolaScenarios, setBolaScenarios] = useState<BolaScenario[]>([
-    { id: 'scenario-1', name: 'Scenario 1', variables: {}, disabledKeys: [] }
-  ]);
-  const [activeScenarioId, setActiveScenarioId] = useState<string>('scenario-1');
   const [isBolaBulk, setIsBolaBulk] = useState(false);
   const [isPasteJsonOpen, setIsPasteJsonOpen] = useState(false);
   const [pasteJsonText, setPasteJsonText] = useState('');
@@ -52,7 +52,10 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
     v => v.enabled && v.key.trim() !== ''
   );
 
-  const activeScenario = bolaScenarios.find(s => s.id === activeScenarioId) || bolaScenarios[0];
+  const safeScenarios = bolaScenarios.length > 0
+    ? bolaScenarios
+    : [{ id: 'scenario-1', name: 'Scenario 1', variables: {}, disabledKeys: [] }];
+  const activeScenario = safeScenarios.find(s => s.id === activeScenarioId) || safeScenarios[0];
 
   const updateActiveScenario = (updates: Partial<BolaScenario>) => {
     setBolaScenarios(prev =>

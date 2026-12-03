@@ -4,6 +4,17 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.6': {
+    title: 'Persistent BOLA Scenarios & Values',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Shield,
+        title: 'Persisted BOLA Test Scenarios',
+        desc: 'BOLA test scenarios, variable keys, and mutated values now stay saved across tab switches and app restarts until manually removed.'
+      }
+    ]
+  },
   '2.1.5': {
     title: 'Full Scenario Inspection in Audit Outcomes',
     date: 'December 2026',
@@ -161,7 +172,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.5';
+        const fallbackVersion = '2.1.6';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -176,7 +187,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.5'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.6'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { deleteUnusedRequestSecrets, duplicateEnvironmentWithSecrets } from './utils/authSecrets';
 import { type AuditFinding } from './utils/security/engine';
+import type { BolaScenario } from './utils/security/mutation';
 
 export interface RequestFindings {
   requestId: string;
@@ -286,6 +287,10 @@ interface AppState {
   setSelectedSecurityRequestIds: (ids: string[]) => void;
   securityHistory: SecurityScanRecord[];
   activeSecurityScanId: string | null;
+  bolaScenarios: BolaScenario[];
+  activeBolaScenarioId: string;
+  setBolaScenarios: (scenarios: BolaScenario[] | ((prev: BolaScenario[]) => BolaScenario[])) => void;
+  setActiveBolaScenarioId: (id: string) => void;
   setActiveSecurityScanId: (id: string | null) => void;
   addSecurityScan: (scan: SecurityScanRecord) => void;
   deleteSecurityScan: (id: string) => void;
@@ -327,6 +332,8 @@ export const useStore = create<AppState>()(
       selectedRunnerRequestIds: [],
       securityHistory: [],
       activeSecurityScanId: null,
+      bolaScenarios: [{ id: 'scenario-1', name: 'Scenario 1', variables: {}, disabledKeys: [] }],
+      activeBolaScenarioId: 'scenario-1',
       selectedPerformanceRequestIds: [],
       performanceHistory: [],
       activePerformanceTestId: null,
@@ -1002,6 +1009,12 @@ export const useStore = create<AppState>()(
       setSelectedSecurityRequestIds: (ids) => set({ selectedSecurityRequestIds: ids }),
       setSelectedRunnerRequestIds: (ids) => set({ selectedRunnerRequestIds: ids }),
       setActiveSecurityScanId: (id) => set({ activeSecurityScanId: id }),
+      setBolaScenarios: (scenariosOrUpdater) => set((state) => ({
+        bolaScenarios: typeof scenariosOrUpdater === 'function'
+          ? scenariosOrUpdater(state.bolaScenarios)
+          : scenariosOrUpdater
+      })),
+      setActiveBolaScenarioId: (id) => set({ activeBolaScenarioId: id }),
       addSecurityScan: (scan) => set((state) => ({ securityHistory: [scan, ...state.securityHistory] })),
       deleteSecurityScan: (id) => set((state) => ({ 
         securityHistory: state.securityHistory.filter(s => s.id !== id),

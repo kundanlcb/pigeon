@@ -34,6 +34,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
   const totalRequests = allValidRequestIds.size;
   
   const [config, setConfig] = useState<SecurityAuditConfig>({
+    testBaseline: true,
     testBrokenAuth: true,
     testBOLA: false,
     testMassAssignment: true,
@@ -157,6 +158,13 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
 
   const onStartClick = () => {
     if (selectedRequestIds.length === 0) return;
+    if (activeSecurityScanId) {
+      setActiveSecurityScanId(null);
+      setGroupedFindings(null);
+      setLogs([]);
+      setIsLogsExpanded(false);
+      setExpandedFindingIds(new Set());
+    }
     
     const targetRequests = (collections || [])
       .flatMap(col => col?.requests || [])
@@ -182,6 +190,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
     
     setIsRunning(true);
     setActiveSecurityScanId(null);
+    setIsLogsExpanded(false);
     let runLogs = ['[*] Initializing DevSecOps Fleet Audit...'];
     setLogs([...runLogs]);
     setGroupedFindings(null);
@@ -246,7 +255,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
           findings: endpointFindings
         });
       } catch (err: any) {
-        if (err.name === 'AbortError') {
+        if (err?.name === 'AbortError' || signal.aborted) {
           runLogs.push('[-] Audit aborted by user.');
           setLogs([...runLogs]);
           break;
@@ -284,8 +293,9 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
   };
 
   const stopAudit = () => {
-    if (abortControllerRef.current) {
+    if (abortControllerRef.current && !abortControllerRef.current.signal.aborted) {
       abortControllerRef.current.abort();
+      setLogs(prev => [...prev, '[-] Stopping audit...']);
     }
   };
 
@@ -610,6 +620,12 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
               <div className="space-y-4">
                 <h3 className="text-[13px] font-semibold text-text-primary">2. Security Matrix Policies</h3>
                 <div className="border border-border-strong rounded-md bg-surface-bg p-4 flex flex-col shadow-sm">
+                  {renderConfigToggle(
+                    "Baseline Check (Runner)",
+                    "Executes each selected request as-is and records its HTTP status, response time, and payload in Audit Outcomes.",
+                    !!config.testBaseline,
+                    (v) => setConfig({ ...config, testBaseline: v })
+                  )}
                   {renderConfigToggle(
                     "Broken Authentication", 
                     `Strips ${config.authHeaderName} headers to ensure endpoint rejects unauthenticated access.`, 

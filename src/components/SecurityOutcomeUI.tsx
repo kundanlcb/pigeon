@@ -49,6 +49,7 @@ const getRoute = (urlStr: string) => {
 
 const SECURITY_CHECK_OPTIONS = [
   { id: 'ALL', label: 'All Checks' },
+  { id: 'BASELINE', label: 'Baseline Check (Runner)' },
   { id: 'BROKEN_AUTH', label: 'Broken Authentication' },
   { id: 'BOLA', label: 'Broken Object Level Auth (BOLA)' },
   { id: 'MASS_ASSIGNMENT', label: 'Mass Assignment' },
@@ -57,6 +58,7 @@ const SECURITY_CHECK_OPTIONS = [
 ];
 
 const CATEGORY_LABEL_MAP: Record<string, string> = {
+  BASELINE: 'Baseline (Runner)',
   BROKEN_AUTH: 'Broken Authentication',
   BOLA: 'BOLA / IDOR',
   MASS_ASSIGNMENT: 'Mass Assignment',

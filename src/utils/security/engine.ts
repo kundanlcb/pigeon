@@ -5,7 +5,7 @@ import type { BolaMutationCase } from './mutation';
 export type { BolaMutationCase };
 
 export type RiskLevel = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'PASS';
-export type TestCategory = 'BOLA' | 'MASS_ASSIGNMENT' | 'BROKEN_AUTH' | 'VERB_TAMPERING' | 'FUZZING';
+export type TestCategory = 'BASELINE' | 'BOLA' | 'MASS_ASSIGNMENT' | 'BROKEN_AUTH' | 'VERB_TAMPERING' | 'FUZZING';
 
 export interface AuditFinding {
   requestHeaders?: Record<string, string>;
@@ -33,6 +33,7 @@ export interface SecurityAuditContext {
 
 export interface SecurityAuditConfig {
   authHeaderName: string;
+  testBaseline?: boolean;
   testBOLA: boolean;
   attackerAuthHeader: string;
   bolaMutationCases?: BolaMutationCase[];
@@ -42,41 +43,62 @@ export interface SecurityAuditConfig {
   testFuzzing: boolean;
 }
 
+function createAbortError(message = 'Audit manually aborted by user.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
 const sendAuditRequest = async (url: string, method: string, headers: Record<string, string>, body?: any, signal?: AbortSignal) => {
+  if (signal?.aborted) throw createAbortError();
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout for non-prod environments
+  let onAbortListener: (() => void) | null = null;
+
   try {
-    if (signal?.aborted) throw { name: 'AbortError', message: 'Manual abort' };
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout for non-prod environments
-    
-    if (signal) {
-      signal.addEventListener('abort', () => {
+    const abortPromise = new Promise<never>((_, reject) => {
+      if (!signal) return;
+      onAbortListener = () => {
         clearTimeout(timeoutId);
         controller.abort();
-      });
-    }
+        reject(createAbortError());
+      };
+      signal.addEventListener('abort', onAbortListener, { once: true });
+    });
 
     const startTime = Date.now();
-    const requestPromise = fetch(url, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal
-    });
+    const fetchAndRead = async () => {
+      const response = await fetch(url, {
+        method,
+        headers,
+        body: body ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
+        signal: controller.signal
+      });
+      const responseText = await response.text();
+      const responseHeaders: Record<string, string> = {};
+      response.headers.forEach((value, key) => {
+        responseHeaders[key] = value;
+      });
+      return { status: response.status, body: responseText, duration: Date.now() - startTime, headers: responseHeaders };
+    };
 
-    const response = await requestPromise;
+    const result = await Promise.race([fetchAndRead(), abortPromise]);
     clearTimeout(timeoutId);
-    
-    const responseText = await response.text();
-    const responseHeaders: Record<string, string> = {};
-    response.headers.forEach((value, key) => {
-      responseHeaders[key] = value;
-    });
-    return { status: response.status, body: responseText, duration: Date.now() - startTime, headers: responseHeaders };
+    return result;
   } catch (err: any) {
-    if (err.name === 'AbortError') {
-      return { status: 0, body: 'Request timed out or aborted', duration: 60000, headers: {} };
+    clearTimeout(timeoutId);
+    if (signal?.aborted || err?.name === 'AbortError') {
+      if (signal?.aborted) {
+        throw createAbortError();
+      }
+      return { status: 0, body: 'Request timed out', duration: 60000, headers: {} };
     }
     return { status: 0, body: String(err), duration: 0, headers: {} };
+  } finally {
+    if (signal && onAbortListener) {
+      signal.removeEventListener('abort', onAbortListener);
+    }
   }
 };
 
@@ -89,7 +111,7 @@ export async function runSecurityAudit(
   const findings: AuditFinding[] = [];
 
   const checkAbort = () => {
-    if (abortSignal?.aborted) throw new Error('Audit manually aborted by user.');
+    if (abortSignal?.aborted) throw createAbortError();
   };
   
   // Resolve keychain auth header for baseline if needed
@@ -112,14 +134,14 @@ export async function runSecurityAudit(
     }
   }
 
-  // 0. Pre-flight Liveness Check
+  // 0. Pre-flight Liveness & Baseline Check (Runner)
   checkAbort();
   onProgress('[*] Establishing baseline connection (Pre-flight)...');
   const baselineRes = await sendAuditRequest(resolvedBase.url, resolvedBase.method, resolvedBase.headers, resolvedBase.body, abortSignal);
   if (baselineRes.status === 0) {
     findings.push({
       id: 'baseline-fail',
-      category: 'BOLA', // Reusing category type
+      category: config.testBaseline ? 'BASELINE' : 'BOLA',
       title: 'Baseline Connection Failed',
       description: `The security engine could not establish a connection to ${resolvedBase.url}. The request may have timed out, or the server is completely unresponsive.`,
       risk: 'CRITICAL',
@@ -128,7 +150,32 @@ export async function runSecurityAudit(
     onProgress(`[!] Audit Aborted: Target Unreachable (${baselineRes.body}).`);
     return findings;
   }
-  onProgress(`[✓] Baseline connection successful [${baselineRes.status}] (${baselineRes.duration}ms).`);
+
+  const isBaselineSuccess = baselineRes.status >= 200 && baselineRes.status < 300;
+  if (isBaselineSuccess) {
+    onProgress(`[✓] Baseline connection successful [${baselineRes.status}] (${baselineRes.duration}ms).`);
+  } else {
+    onProgress(`[!] Baseline returned non-2xx status [${baselineRes.status}] (${baselineRes.duration}ms).`);
+  }
+
+  if (config.testBaseline) {
+    findings.push({
+      id: isBaselineSuccess ? 'baseline-pass' : 'baseline-http-fail',
+      category: 'BASELINE',
+      title: isBaselineSuccess ? 'Baseline Request (Runner)' : 'Baseline Request Failed (Runner)',
+      description: isBaselineSuccess
+        ? `Baseline request succeeded with HTTP ${baselineRes.status} (${baselineRes.duration}ms).`
+        : `Baseline request failed with HTTP ${baselineRes.status} (${baselineRes.duration}ms).`,
+      risk: isBaselineSuccess ? 'PASS' : (baselineRes.status >= 500 ? 'HIGH' : 'MEDIUM'),
+      remediation: isBaselineSuccess ? '' : 'Verify endpoint URL, auth credentials, and request payload.',
+      requestHeaders: resolvedBase.headers,
+      requestBody: typeof resolvedBase.body === 'string' ? resolvedBase.body : (resolvedBase.body ? JSON.stringify(resolvedBase.body, null, 2) : undefined),
+      responseHeaders: baselineRes.headers,
+      responseBody: baselineRes.body,
+      statusCode: baselineRes.status,
+      responseTime: baselineRes.duration,
+    });
+  }
 
   // 1. Broken Object Level Authorization (BOLA)
   checkAbort();
@@ -159,7 +206,24 @@ export async function runSecurityAudit(
       onProgress(`    [*] ${caseLabel}: ${mutatedSummary}`);
       const bolaRes = await sendAuditRequest(caseItem.url, resolvedBase.method, caseHeaders, caseItem.body, abortSignal);
 
-      if (bolaRes.status >= 200 && bolaRes.status < 300) {
+      if (!isBaselineSuccess) {
+        onProgress(`    [!] BOLA ${caseLabel} marked as issue: Baseline failed [${baselineRes.status}], mutated returned [${bolaRes.status}] (${mutatedSummary})`);
+        findings.push({
+          id: `bola-mut-baseline-fail-${caseItem.caseNumber}`,
+          category: 'BOLA',
+          title: `BOLA Check Failed — Baseline Unhealthy (${caseLabel})`,
+          description: `Baseline request failed with HTTP ${baselineRes.status}, so BOLA authorization cannot be marked as passed (mutated request returned ${bolaRes.status} for: ${mutatedSummary}).`,
+          risk: 'HIGH',
+          remediation: 'Ensure the baseline request succeeds (2xx) before relying on BOLA authorization checks.',
+          payloadSent: `Mutated: { ${mutatedSummary} } | URL: ${caseItem.url}`,
+          requestHeaders: caseHeaders,
+          requestBody: caseItem.body,
+          responseHeaders: bolaRes.headers,
+          responseBody: bolaRes.body,
+          statusCode: bolaRes.status,
+          responseTime: bolaRes.duration
+        });
+      } else if (bolaRes.status >= 200 && bolaRes.status < 300) {
         onProgress(`    [!] BOLA ${caseLabel} failed: Endpoint returned [${bolaRes.status}] with same token (${mutatedSummary})`);
         findings.push({
           id: `bola-mut-${caseItem.caseNumber}`,
@@ -210,7 +274,24 @@ export async function runSecurityAudit(
     bolaHeaders[config.authHeaderName] = config.attackerAuthHeader;
     const bolaRes = await sendAuditRequest(resolvedBase.url, resolvedBase.method, bolaHeaders, resolvedBase.body, abortSignal);
     
-    if (bolaRes.status >= 200 && bolaRes.status < 300) {
+    if (!isBaselineSuccess) {
+      onProgress(`[!] BOLA test marked as issue: Baseline failed [${baselineRes.status}], secondary token returned [${bolaRes.status}]`);
+      findings.push({
+        id: 'bola-baseline-fail',
+        category: 'BOLA',
+        title: 'BOLA Check Failed — Baseline Unhealthy',
+        description: `Baseline request failed with HTTP ${baselineRes.status}, so BOLA authorization cannot be marked as passed (secondary token returned ${bolaRes.status}).`,
+        risk: 'HIGH',
+        remediation: 'Ensure the baseline request succeeds (2xx) before relying on BOLA authorization checks.',
+        payloadSent: `Headers: { ${config.authHeaderName}: ${config.attackerAuthHeader.substring(0, 15)}... }`,
+        requestHeaders: bolaHeaders,
+        requestBody: resolvedBase.body,
+        responseHeaders: bolaRes.headers,
+        responseBody: bolaRes.body,
+        statusCode: bolaRes.status,
+        responseTime: bolaRes.duration
+      });
+    } else if (bolaRes.status >= 200 && bolaRes.status < 300) {
       onProgress(`[!] BOLA test failed: Endpoint accepted secondary token [${bolaRes.status}]`);
       findings.push({
         id: 'bola-1',

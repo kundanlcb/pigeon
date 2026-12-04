@@ -9,7 +9,6 @@ import { SourceControlPanel } from "./components/SourceControlPanel";
 import { SecuritySidebar } from "./components/SecuritySidebar";
 import { RequestTabs } from "./components/RequestTabs";
 import { SecurityHub } from "./components/SecurityHub";
-import { RunnerSidebar } from "./components/RunnerSidebar";
 import { PerformanceSidebar } from "./components/PerformanceSidebar";
 import { PerformanceHub } from "./components/PerformanceHub";
 import { RequestEditor } from "./components/RequestEditor";
@@ -55,7 +54,6 @@ const ResizeHandle = ({ vertical = false }) => (
 );
 
 
-import { RunnerView } from "./components/RunnerView";
 import { AutomationView } from "./components/AutomationView";
 
 
@@ -326,12 +324,10 @@ export default function App() {
           <FlowsPanel />
         ) : activeView === 'source-control' ? (
           <SourceControlPanel />
-        ) : activeView === 'security' ? (
+        ) : activeView === 'security' || activeView === 'runner' ? (
           <SecuritySidebar />
         ) : activeView === 'performance' ? (
           <PerformanceSidebar />
-        ) : activeView === 'runner' ? (
-          <RunnerSidebar />
         ) : (
           <CollectionsPanel
             onAddEnvironmentClick={() => setIsEnvManagerOpen(true)}
@@ -465,19 +461,13 @@ export default function App() {
         <ResizeHandle />
 
         <Panel defaultSize={70} className="flex flex-col min-w-0 bg-app-bg z-0 overflow-hidden relative">
-          <div className={activeView === 'runner' ? "h-full w-full flex flex-col min-h-0" : "hidden"}>
-            <ErrorBoundary name="Collection Runner">
-              <RunnerView />
-            </ErrorBoundary>
-          </div>
-          
           <div className={activeView === 'automation' ? "h-full w-full flex flex-col min-h-0" : "hidden"}>
             <ErrorBoundary name="Automation Builder">
               <AutomationView onManageEnvClick={() => setIsEnvManagerOpen(true)} />
             </ErrorBoundary>
           </div>
           
-          <div className={activeView === 'security' ? "h-full w-full flex flex-col min-h-0" : "hidden"}>
+          <div className={activeView === 'security' || activeView === 'runner' ? "h-full w-full flex flex-col min-h-0" : "hidden"}>
             <ErrorBoundary name="Security Hub">
               <SecurityHub onManageEnvClick={() => setIsEnvManagerOpen(true)} />
             </ErrorBoundary>

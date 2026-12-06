@@ -268,17 +268,21 @@ export default function App() {
         }
       }));
     } finally {
-      const currentReq = useStore.getState().collections.flatMap(c => c.requests).find(r => r.id === reqId);
-      if (currentReq) {
-        addHistoryItem({
-          ...currentReq,
-          url: localUrl,
-          method: localMethod,
-          name: currentReq.name || localUrl || 'Unnamed Request'
-        });
-      }
       setLoadingStates(prev => ({ ...prev, [reqId]: false }));
       delete abortControllersRef.current[reqId];
+      try {
+        const currentReq = useStore.getState().collections.flatMap(c => c.requests).find(r => r.id === reqId);
+        if (currentReq) {
+          addHistoryItem({
+            ...currentReq,
+            url: localUrl,
+            method: localMethod,
+            name: currentReq.name || localUrl || 'Unnamed Request'
+          });
+        }
+      } catch (historyError) {
+        console.warn('Failed to record request history:', historyError);
+      }
     }
   };
 

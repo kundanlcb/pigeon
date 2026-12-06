@@ -4,6 +4,22 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.9': {
+    title: 'Runner Merged into Security Hub, IndexedDB Storage & Reliability Fixes',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Shield,
+        title: 'Baseline Check (Runner) & Reliable Audit Stop',
+        desc: 'Merged the Runner tab into Security Hub as Baseline Check, marks BOLA as an issue when baseline fails, and stops audits immediately.'
+      },
+      {
+        icon: Zap,
+        title: 'IndexedDB Storage & Loader Fixes',
+        desc: 'Migrated workspace persistence from 5MB localStorage to IndexedDB for large OpenAPI imports, fixed environment dropdown clipping, and ensured request loaders always clear.'
+      }
+    ]
+  },
   '2.1.7': {
     title: 'Auto-Scroll Active Request Tab',
     date: 'December 2026',
@@ -183,7 +199,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.7';
+        const fallbackVersion = '2.1.9';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -198,7 +214,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.7'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.9'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

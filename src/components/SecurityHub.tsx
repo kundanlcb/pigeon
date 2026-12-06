@@ -241,6 +241,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
           context,
           { ...config, bolaMutationCases },
           (msg) => {
+            if (signal.aborted) return;
             runLogs.push(msg);
             setLogs([...runLogs]);
           },
@@ -268,16 +269,19 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
       if (!signal.aborted) {
         runLogs.push('__SECTION__COMPLETED__Fleet Audit Completed.');
         setLogs([...runLogs]);
+        setGroupedFindings(allGroupedFindings);
+      } else if (allGroupedFindings.length > 0) {
+        setGroupedFindings(allGroupedFindings);
+      } else {
+        setGroupedFindings(null);
       }
-
-      setGroupedFindings(allGroupedFindings);
     } catch (err: any) {
       runLogs.push(`[!] Critical Error during initialization: ${err.message}`);
       setLogs([...runLogs]);
     } finally {
       setIsRunning(false);
       
-      // Save to history automatically
+      // Save to history automatically if we have findings or completed normally
       if (allGroupedFindings.length > 0 || !signal.aborted) {
         const newScan = {
           id: `scan-${Date.now()}`,
@@ -297,6 +301,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
       abortControllerRef.current.abort();
       setLogs(prev => [...prev, '[-] Stopping audit...']);
     }
+    setIsRunning(false);
   };
 
   const exportReport = (filteredFindings?: any[]) => {

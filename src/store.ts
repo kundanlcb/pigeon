@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { deleteUnusedRequestSecrets, duplicateEnvironmentWithSecrets } from './utils/authSecrets';
 import { type AuditFinding } from './utils/security/engine';
 import type { BolaScenario } from './utils/security/mutation';
+import { pigeonStorage } from './utils/idbStorage';
 
 export interface RequestFindings {
   requestId: string;
@@ -1015,7 +1016,7 @@ export const useStore = create<AppState>()(
           : scenariosOrUpdater
       })),
       setActiveBolaScenarioId: (id) => set({ activeBolaScenarioId: id }),
-      addSecurityScan: (scan) => set((state) => ({ securityHistory: [scan, ...state.securityHistory] })),
+      addSecurityScan: (scan) => set((state) => ({ securityHistory: [scan, ...state.securityHistory].slice(0, 25) })),
       deleteSecurityScan: (id) => set((state) => ({ 
         securityHistory: state.securityHistory.filter(s => s.id !== id),
         activeSecurityScanId: state.activeSecurityScanId === id ? null : state.activeSecurityScanId
@@ -1073,6 +1074,7 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'pigeon-store',
+      storage: createJSONStorage(() => pigeonStorage),
       version: 2,
       partialize: (state) => {
         const { toast, ...rest } = state;

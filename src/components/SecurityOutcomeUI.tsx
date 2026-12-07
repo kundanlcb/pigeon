@@ -89,6 +89,19 @@ export function SecurityOutcomeUI({
     return Array.from(new Set(groupedFindings.map(g => g.requestMethod.toUpperCase())));
   })();
 
+  const availableStatusCodes = (() => {
+    if (!groupedFindings) return [];
+    const codes = new Set<number>();
+    groupedFindings.forEach(g => {
+      g.findings.forEach(f => {
+        if (typeof f.statusCode === 'number') {
+          codes.add(f.statusCode);
+        }
+      });
+    });
+    return Array.from(codes).sort((a, b) => a - b);
+  })();
+
   const availableCheckOptions = (() => {
     if (!groupedFindings) return SECURITY_CHECK_OPTIONS;
     const existingIds = new Set(SECURITY_CHECK_OPTIONS.map(o => o.id));
@@ -228,6 +241,10 @@ export function SecurityOutcomeUI({
           if (filterStatus === 'PASSED' && f.risk !== 'PASS') return false;
           if (filterStatus === 'ISSUES' && f.risk === 'PASS') return false;
           if (['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(filterStatus) && f.risk !== filterStatus) return false;
+          if (filterStatus.startsWith('HTTP:')) {
+            const targetCode = Number(filterStatus.slice(5));
+            if (f.statusCode !== targetCode) return false;
+          }
           if (q && !groupMatchesSearch) {
             const hay = `${f.title} ${f.description} ${f.payloadSent || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
@@ -272,7 +289,7 @@ export function SecurityOutcomeUI({
           if (filterStatus === 'PASSED') {
             return !item.hasMatchingVulns && item.allFindings.length > 0;
           }
-          if (filterCheckType !== 'ALL') {
+          if (filterStatus.startsWith('HTTP:') || filterCheckType !== 'ALL') {
             return item.allFindings.length > 0;
           }
           return true;
@@ -380,6 +397,15 @@ export function SecurityOutcomeUI({
                 <option value="HIGH" className="bg-panel-bg text-text-primary">High</option>
                 <option value="MEDIUM" className="bg-panel-bg text-text-primary">Medium</option>
                 <option value="LOW" className="bg-panel-bg text-text-primary">Low</option>
+                {availableStatusCodes.length > 0 && (
+                  <optgroup label="HTTP Status" className="bg-panel-bg text-text-muted">
+                    {availableStatusCodes.map(code => (
+                      <option key={code} value={`HTTP:${code}`} className="bg-panel-bg text-text-primary">
+                        {code === 0 ? 'Network Error (0)' : `HTTP ${code}`}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
             </div>

@@ -1,6 +1,7 @@
 import Editor, { useMonaco, loader } from '@monaco-editor/react';
 import { useEffect } from 'react';
 import { useStore } from '../store';
+import { getScriptCompletionSpecs } from '../utils/scriptAutocomplete';
 
 // Bundle Monaco locally instead of fetching from CDN to support offline/corporate proxy environments
 import * as monacoLocal from 'monaco-editor';
@@ -105,6 +106,57 @@ function registerProviders(monaco: any) {
         return null;
       }
     });
+  });
+
+  // JavaScript Pre-Request & Post-Response Test Script Autocomplete
+  monaco.languages.registerCompletionItemProvider('javascript', {
+    triggerCharacters: ['.', "'", '"'],
+    provideCompletionItems: (model: any, position: any) => {
+      const textUntilPosition = model.getValueInRange({
+        startLineNumber: position.lineNumber,
+        startColumn: 1,
+        endLineNumber: position.lineNumber,
+        endColumn: position.column,
+      });
+
+      if (/\{\{([^}]*)$/.test(textUntilPosition)) {
+        return { suggestions: [] };
+      }
+
+      const word = model.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+
+      const state = useStore.getState();
+      const activeEnv = state.environments.find(e => e.id === state.activeEnvironmentId);
+      const envVars = activeEnv ? activeEnv.variables.filter(v => v.enabled && v.key.trim()) : [];
+
+      const specs = getScriptCompletionSpecs(textUntilPosition, envVars);
+      const kindMap = {
+        property: monaco.languages.CompletionItemKind.Property,
+        method: monaco.languages.CompletionItemKind.Method,
+        snippet: monaco.languages.CompletionItemKind.Snippet,
+        variable: monaco.languages.CompletionItemKind.Variable,
+      };
+
+      return {
+        suggestions: specs.map(spec => ({
+          label: spec.label,
+          kind: kindMap[spec.kind],
+          detail: spec.detail,
+          documentation: spec.documentation,
+          insertText: spec.insertText,
+          insertTextRules: spec.isSnippet
+            ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
+            : undefined,
+          range,
+        })),
+      };
+    },
   });
 }
 
@@ -237,6 +289,8 @@ function normalizeHexColor(colorStr: string, fallback: string): string {
       options={{
         minimap: { enabled: false },
         readOnly: readOnly,
+        quickSuggestions: language === 'javascript' ? { other: true, comments: false, strings: true } : undefined,
+        suggestOnTriggerCharacters: true,
         fontSize: 13,
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
         scrollBeyondLastLine: false,

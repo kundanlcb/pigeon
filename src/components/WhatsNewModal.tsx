@@ -4,6 +4,22 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.10': {
+    title: 'Script Autosuggestions & Audit Outcome Crash Fix',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Terminal,
+        title: 'Test & Pre-Request Script Autosuggestions',
+        desc: 'Added context-aware autocomplete for pigeon.response, pigeon.request, pigeon.env (including live env variable keys), pigeon.test, and pigeon.expect.'
+      },
+      {
+        icon: Shield,
+        title: 'Audit Outcome Request Body Fix',
+        desc: 'Fixed e.requestBody.replace crash when inspecting security audit findings with JSON/object request bodies.'
+      }
+    ]
+  },
   '2.1.9': {
     title: 'Runner Merged into Security Hub, IndexedDB Storage & Reliability Fixes',
     date: 'December 2026',
@@ -199,7 +215,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.9';
+        const fallbackVersion = '2.1.10';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -214,7 +230,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.9'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.10'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

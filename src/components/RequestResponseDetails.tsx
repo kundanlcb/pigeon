@@ -6,7 +6,7 @@ interface RequestResponseDetailsProps {
   method: string;
   url?: string;
   requestHeaders?: Record<string, string>;
-  requestBody?: string | null;
+  requestBody?: string | Record<string, any> | null;
   responseHeaders?: Record<string, string>;
   responseBody?: string;
   statusCode?: number;
@@ -28,7 +28,21 @@ export function RequestResponseDetails(props: RequestResponseDetailsProps) {
     }
   };
 
+  const normalizeRequestBody = (body?: unknown): string => {
+    if (body === null || body === undefined) return '';
+    if (typeof body === 'string') return body;
+    if (typeof body === 'object' && 'raw' in body && typeof (body as any).raw === 'string') {
+      return (body as any).raw;
+    }
+    try {
+      return JSON.stringify(body, null, 2);
+    } catch {
+      return String(body);
+    }
+  };
+
   const safeUrl = props.url || '';
+  const safeRequestBody = normalizeRequestBody(props.requestBody);
 
   // Build cURL
   let curlCmd = `curl -X ${props.method} "${safeUrl}"`;
@@ -37,8 +51,8 @@ export function RequestResponseDetails(props: RequestResponseDetailsProps) {
       curlCmd += ` \\\n  -H "${k}: ${v}"`;
     });
   }
-  if (props.requestBody) {
-    curlCmd += ` \\\n  -d '${props.requestBody.replace(/'/g, "'\\''")}'`;
+  if (safeRequestBody) {
+    curlCmd += ` \\\n  -d '${safeRequestBody.replace(/'/g, "'\\''")}'`;
   }
 
   return (

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { SecurityOutcomeUI, type RequestFindings } from './SecurityOutcomeUI';
-import { Shield, Play, CheckSquare, Square, StopCircle, Plus, X, FileJson, Edit3 } from 'lucide-react';
+import { Shield, Play, CheckSquare, Square, StopCircle, Plus, X, FileJson, Edit3, Settings2 } from 'lucide-react';
 import { useStore } from '../store';
 import { runSecurityAudit, type SecurityAuditConfig } from '../utils/security/engine';
 import { buildBolaMutationCasesFromScenarios, resolveBodyEnvVariables, type BolaScenario } from '../utils/security/mutation';
@@ -157,14 +157,18 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
     setExpandedFindingIds(next);
   };
 
+  const clearResultsView = () => {
+    setActiveSecurityScanId(null);
+    setGroupedFindings(null);
+    setLogs([]);
+    setIsLogsExpanded(false);
+    setExpandedFindingIds(new Set());
+  };
+
   const onStartClick = () => {
     if (selectedRequestIds.length === 0) return;
     if (activeSecurityScanId) {
-      setActiveSecurityScanId(null);
-      setGroupedFindings(null);
-      setLogs([]);
-      setIsLogsExpanded(false);
-      setExpandedFindingIds(new Set());
+      clearResultsView();
     }
     
     const targetRequests = (collections || [])
@@ -366,8 +370,18 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
             <span>Stop Audit</span>
           </button>
         ) : (
-          <div className="flex items-center space-x-3">
-
+          <div className="flex items-center space-x-2">
+            {(groupedFindings || activeSecurityScanId) && (
+              <button
+                type="button"
+                onClick={clearResultsView}
+                className="flex items-center space-x-1.5 px-3 h-[28px] rounded text-[11px] font-medium transition-all bg-surface-bg text-text-secondary border border-border-strong hover:bg-surface-hover hover:text-text-primary"
+                title="Close results and configure next audit"
+              >
+                <Settings2 size={13} />
+                <span>Configure</span>
+              </button>
+            )}
             <button
               onClick={onStartClick}
               disabled={selectedRequestIds.length === 0}

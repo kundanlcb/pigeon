@@ -4,6 +4,7 @@ import { Shield, Play, CheckSquare, Square, StopCircle, Plus, X, FileJson, Edit3
 import { useStore } from '../store';
 import { runSecurityAudit, type SecurityAuditConfig } from '../utils/security/engine';
 import { buildBolaMutationCasesFromScenarios, resolveBodyEnvVariables, type BolaScenario } from '../utils/security/mutation';
+import { hydrateEnvironmentSecrets, resolveAuditHeaders } from '../utils/security/authResolve';
 import { parseJsonScenarios } from '../utils/bulkParse';
 import { resolveEnvVariables } from '../utils/env';
 import { BolaScenarioEditor } from './BolaScenarioEditor';
@@ -205,6 +206,8 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
         .flatMap(col => col?.requests || [])
         .filter(req => req && selectedRequestIds.includes(req.id));
 
+      const hydratedEnvironment = await hydrateEnvironmentSecrets(activeEnvironment);
+
       setProgress({ current: 0, total: targetRequests.length, currentName: '', currentMethod: '', currentUrl: '' });
       runLogs.push(`[*] Target Scope: ${targetRequests.length} endpoints.`);
       setLogs([...runLogs]);
@@ -218,14 +221,12 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
       runLogs.push(`__SECTION__STARTING_AUDIT_FOR__[${req.method}] ${req.name}`);
       setLogs([...runLogs]);
 
-      const resolvedUrl = resolveEnvVariables(req.url, activeEnvironment);
-      const resolvedHeaders: Record<string, string> = {};
-      for (const [k, v] of Object.entries(req.headers || {})) {
-        resolvedHeaders[k] = resolveEnvVariables(v, activeEnvironment);
-      }
-      const resolvedBody = resolveBodyEnvVariables(req.body, activeEnvironment);
+      const parentCollection = (collections || []).find(col => col?.requests?.some(r => r.id === req.id));
+      const resolvedUrl = resolveEnvVariables(req.url, hydratedEnvironment);
+      const resolvedHeaders = await resolveAuditHeaders(req, parentCollection, hydratedEnvironment);
+      const resolvedBody = resolveBodyEnvVariables(req.body, hydratedEnvironment);
       const bolaMutationCases = config.testBOLA
-        ? buildBolaMutationCasesFromScenarios(req, activeEnvironment, bolaScenarios)
+        ? buildBolaMutationCasesFromScenarios({ ...req, headers: resolvedHeaders }, hydratedEnvironment, bolaScenarios)
         : undefined;
       
       const context = { 

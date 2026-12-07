@@ -4,6 +4,17 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.12': {
+    title: 'Security Hub Auth & Secret Header Resolution Fix',
+    date: 'December 2026',
+    features: [
+      {
+        icon: KeyRound,
+        title: 'Preserve Authorization Headers in Security Audit',
+        desc: 'Security Hub now resolves collection-inherited headers, Auth tab credentials (Bearer, Basic, API Key, OAuth2), and keychain-stored secret environment variables.'
+      }
+    ]
+  },
   '2.1.11': {
     title: 'HTTP Status Code Filter in Audit Outcomes',
     date: 'December 2026',
@@ -226,7 +237,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.11';
+        const fallbackVersion = '2.1.12';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -241,7 +252,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.11'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.12'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

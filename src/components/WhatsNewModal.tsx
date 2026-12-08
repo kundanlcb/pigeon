@@ -4,6 +4,17 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.14': {
+    title: 'Compact Security Hub Action Buttons',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Shield,
+        title: 'Compact Icon Controls',
+        desc: 'Replaced Configure and Export with compact icon buttons and shortened Start Audit to Audit in Security Hub.'
+      }
+    ]
+  },
   '2.1.13': {
     title: 'Close Audit Results & Reconfigure Next Run',
     date: 'December 2026',
@@ -248,7 +259,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.13';
+        const fallbackVersion = '2.1.14';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -263,7 +274,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.13'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.14'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

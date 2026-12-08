@@ -327,16 +327,18 @@ export function SecurityOutcomeUI({
                 <>
                   <div className="w-px h-3 bg-border-strong mx-1" />
                   <button
+                    type="button"
                     onClick={() => {
                       const filtered = visibleItems
                         .filter(item => item.vulns.length > 0)
                         .map(item => ({ ...item.group, findings: item.vulns }));
                       exportReport(filtered);
                     }}
-                    className="flex items-center space-x-1.5 px-2 py-1 rounded text-[11px] font-medium transition-all bg-surface-bg text-text-secondary border border-border-strong hover:bg-surface-hover hover:text-text-primary normal-case"
+                    className="flex items-center justify-center p-1.5 rounded transition-all bg-surface-bg text-text-secondary border border-border-strong hover:bg-surface-hover hover:text-text-primary"
+                    title="Export JSON Report"
+                    aria-label="Export JSON Report"
                   >
-                    <Download size={12} />
-                    <span>Export</span>
+                    <Download size={13} />
                   </button>
                 </>
               )}

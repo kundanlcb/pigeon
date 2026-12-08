@@ -375,11 +375,11 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
               <button
                 type="button"
                 onClick={clearResultsView}
-                className="flex items-center space-x-1.5 px-3 h-[28px] rounded text-[11px] font-medium transition-all bg-surface-bg text-text-secondary border border-border-strong hover:bg-surface-hover hover:text-text-primary"
-                title="Close results and configure next audit"
+                className="flex items-center justify-center w-[28px] h-[28px] rounded transition-all bg-surface-bg text-text-secondary border border-border-strong hover:bg-surface-hover hover:text-text-primary"
+                title="Configure next audit"
+                aria-label="Configure next audit"
               >
-                <Settings2 size={13} />
-                <span>Configure</span>
+                <Settings2 size={14} />
               </button>
             )}
             <button
@@ -390,9 +390,10 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
                   ? 'opacity-50 cursor-not-allowed bg-surface-hover text-text-muted'
                   : 'bg-accent text-white hover:bg-accent-hover'
               }`}
+              title="Run Security Audit"
             >
-              <Play size={14} />
-              <span>Start Audit</span>
+              <Play size={13} />
+              <span>Audit</span>
             </button>
           </div>
         )}

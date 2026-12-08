@@ -3,7 +3,7 @@ members = [".", "pigeon-core", "pigeon-cli"]
 
 [package]
 name = "pigeon"
-version = "2.1.13"
+version = "2.1.14"
 description = "A Tauri App"
 authors = ["you"]
 license = ""

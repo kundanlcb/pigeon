@@ -10,6 +10,7 @@ import { resolveEnvVariables } from '../utils/env';
 import { BolaScenarioEditor } from './BolaScenarioEditor';
 import { EnvironmentSelector } from './EnvironmentSelector';
 import { DangerConfirmationModal } from './DangerConfirmationModal';
+import { saveFileWithDialog } from '../utils/file';
 
 interface SecurityHubProps {
   onManageEnvClick: () => void;
@@ -29,6 +30,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
   const activeScenarioId = useStore(state => state.activeBolaScenarioId);
   const setBolaScenarios = useStore(state => state.setBolaScenarios);
   const setActiveScenarioId = useStore(state => state.setActiveBolaScenarioId);
+  const showToast = useStore(state => state.showToast);
 
   const allValidRequestIds = new Set(collections.flatMap(c => c.requests.map(r => r.id)));
   const validSelectedIds = selectedRequestIds.filter(id => allValidRequestIds.has(id));
@@ -309,7 +311,7 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
     setIsRunning(false);
   };
 
-  const exportReport = (filteredFindings?: any[]) => {
+  const exportReport = async (filteredFindings?: any[]) => {
     const findingsToExport = filteredFindings || groupedFindings;
     if (!findingsToExport) return;
     const report = {
@@ -317,13 +319,18 @@ export function SecurityHub({ onManageEnvClick }: SecurityHubProps) {
       targetCount: findingsToExport.length,
       findings: findingsToExport
     };
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pigeon-security-report-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const saved = await saveFileWithDialog({
+        defaultPath: `pigeon-security-report-${Date.now()}.json`,
+        content: JSON.stringify(report, null, 2),
+        filters: [{ name: 'JSON Report', extensions: ['json'] }]
+      });
+      if (saved) {
+        showToast('Security report exported successfully!', 'success');
+      }
+    } catch (error) {
+      showToast(`Error exporting report: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    }
   };
 
   const renderConfigToggle = (label: string, description: string, checked: boolean, onChange: (val: boolean) => void) => (

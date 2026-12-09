@@ -1,3 +1,45 @@
+import { save } from '@tauri-apps/plugin-dialog';
+import { writeTextFile } from '@tauri-apps/plugin-fs';
+
+export interface SaveFileDialogFilter {
+  name: string;
+  extensions: string[];
+}
+
+export interface SaveFileDialogOptions {
+  defaultPath: string;
+  content: string;
+  filters?: SaveFileDialogFilter[];
+  contentType?: string;
+}
+
+/**
+ * Prompts the user with a native Save As dialog (in Tauri) to choose the folder and file name,
+ * falling back to a browser blob download when running outside Tauri.
+ * Returns true if the file was saved, or false if the user cancelled the dialog.
+ */
+export async function saveFileWithDialog({
+  defaultPath,
+  content,
+  filters,
+  contentType = 'application/json'
+}: SaveFileDialogOptions): Promise<boolean> {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    const filePath = await save({
+      defaultPath,
+      filters
+    });
+    if (!filePath) {
+      return false;
+    }
+    await writeTextFile(filePath, content);
+    return true;
+  }
+
+  downloadAsFile(defaultPath, content, contentType);
+  return true;
+}
+
 export function downloadAsFile(filename: string, content: string, contentType: string = 'application/json') {
   const blob = new Blob([content], { type: contentType });
   const url = URL.createObjectURL(blob);

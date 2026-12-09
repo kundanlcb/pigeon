@@ -4,6 +4,17 @@ import { getVersion } from '@tauri-apps/api/app';
 import { createPortal } from 'react-dom';
 
 const RELEASE_NOTES: Record<string, { title: string; date: string; features: { icon: any; title: string; desc: string }[] }> = {
+  '2.1.15': {
+    title: 'Native Save Dialog for Report Exports',
+    date: 'December 2026',
+    features: [
+      {
+        icon: Shield,
+        title: 'Choose Folder & File Name on Export',
+        desc: 'Exporting Security Audit and Collection Runner JSON reports now opens the native Save As dialog so you can pick the destination folder and file name.'
+      }
+    ]
+  },
   '2.1.14': {
     title: 'Compact Security Hub Action Buttons',
     date: 'December 2026',
@@ -259,7 +270,7 @@ export function WhatsNewModal() {
         }
       } catch (err) {
         // Fallback for web mode
-        const fallbackVersion = '2.1.14';
+        const fallbackVersion = '2.1.15';
         setCurrentVersion(fallbackVersion);
         const lastSeen = localStorage.getItem('pigeon_last_seen_version');
         if (lastSeen !== fallbackVersion) {
@@ -274,7 +285,7 @@ export function WhatsNewModal() {
 
   if (!isOpen) return null;
 
-  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.14'];
+  const notes = RELEASE_NOTES[currentVersion] || RELEASE_NOTES['2.1.15'];
 
   return createPortal(
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">

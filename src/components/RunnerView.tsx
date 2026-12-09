@@ -4,6 +4,7 @@ import { Play, Loader2, Check, X, Upload, FileText, ChevronRight, ChevronDown, F
 import { getMethodColor } from '../utils/styles';
 import { parseDataset } from '../utils/engine';
 import { RequestResponseDetails } from './RequestResponseDetails';
+import { saveFileWithDialog } from '../utils/file';
 
 const getRoute = (urlStr: string) => {
   try {
@@ -46,7 +47,7 @@ export function RunnerView() {
   const passedTests = runnerState.results.reduce((acc, r) => acc + (r.testResults?.filter((t: any) => t.passed)?.length || 0), 0);
   const failedTests = totalTests - passedTests;
 
-  const exportRunnerReport = () => {
+  const exportRunnerReport = async () => {
     if (runnerState.results.length === 0) return;
     const report = {
       generatedAt: new Date().toISOString(),
@@ -61,13 +62,18 @@ export function RunnerView() {
       },
       results: runnerState.results
     };
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pigeon-runner-report-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const saved = await saveFileWithDialog({
+        defaultPath: `pigeon-runner-report-${Date.now()}.json`,
+        content: JSON.stringify(report, null, 2),
+        filters: [{ name: 'JSON Report', extensions: ['json'] }]
+      });
+      if (saved) {
+        showToast('Runner report exported successfully!', 'success');
+      }
+    } catch (error) {
+      showToast(`Error exporting report: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    }
   };
 
   const displayedResults = runnerState.results.filter(r => {
